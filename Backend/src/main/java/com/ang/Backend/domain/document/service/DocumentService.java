@@ -112,8 +112,11 @@ public class DocumentService {
     private String hwpEditBaseUrl;
 
     @PostConstruct
-    @Transactional
-    public void syncDocumentsFromFiles() {
+    void initializeDocumentSync() {
+        transactionTemplate.executeWithoutResult(status -> syncDocumentsFromFiles());
+    }
+
+    private void syncDocumentsFromFiles() {
         // fileItem 중 문서(Document)와 연결되지 않은 파일들을 찾아서 문서로 변환
         List<FileItem> allFiles = fileItemRepository.findAll();
         hidePreviouslySyncedPreviewDocuments();
