@@ -299,6 +299,17 @@ public class FileService {
     }
     
     @Transactional(readOnly = true)
+    public FileItem authorizeHandoverDownload(Long fileId, User user) {
+        FileItem file = getFileItem(fileId);
+        boolean personal = file.getOwnerType() == OwnerType.USER && user.getUserId().equals(file.getOwnerId());
+        boolean shared = file.getOwnerType() == OwnerType.SCOPE && scopeService.getAccessibleScopes(user).stream()
+                .anyMatch(scope -> scope.getScopeId().equals(file.getOwnerId()));
+        if (file.getDeletedAt() != null || !(personal || shared)) {
+            throw new CustomException(ErrorCode.ACCESS_DENIED);
+        }
+        return file;
+    }
+
     public FileItem getFileItem(Long fileId) {
         return fileItemRepository.findById(fileId)
                 .orElseThrow(() -> new CustomException(ErrorCode.NOT_FOUND));

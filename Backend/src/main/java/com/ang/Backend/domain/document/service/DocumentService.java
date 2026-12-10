@@ -1635,6 +1635,10 @@ public class DocumentService {
         }
     }
 
+    public byte[] renderHandoverDocx(String text) throws IOException {
+        return createReviewedDocxBytes(text);
+    }
+
     static byte[] createReviewedDocxBytes(String content) throws IOException {
         try (var doc = new XWPFDocument(); var output = new ByteArrayOutputStream()) {
             boolean title = true;

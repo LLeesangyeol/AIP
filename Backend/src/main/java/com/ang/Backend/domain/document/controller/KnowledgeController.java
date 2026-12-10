@@ -64,9 +64,20 @@ public class KnowledgeController {
 
     public record Query(String text) {}
     public record HandoverRequest(String context) {}
+    public record HandoverDraft(String text) {}
+
+    @PostMapping(value = "/handover-docx",
+            produces = "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    public ResponseEntity<byte[]> handoverDocx(@AuthenticationPrincipal UserDetails principal,
+            @RequestBody HandoverDraft draft) throws java.io.IOException {
+        if (principal == null) return ResponseEntity.status(401).build();
+        if (draft.text() == null || draft.text().isBlank() || draft.text().length() > 32000)
+            return ResponseEntity.badRequest().build();
+        return ResponseEntity.ok(documents.renderHandoverDocx(draft.text()));
+    }
 
     @PostMapping("/handover-summary")
-    public ResponseEntity<Map<String, String>> handoverSummary(
+    public ResponseEntity<com.fasterxml.jackson.databind.JsonNode> handoverSummary(
             @AuthenticationPrincipal UserDetails principal, @RequestBody HandoverRequest request) {
         if (principal == null) return ResponseEntity.status(401).build();
         if (request.context() == null || request.context().isBlank() || request.context().length() > 16000)
@@ -80,7 +91,11 @@ public class KnowledgeController {
                     주요 담당 업무, 우선 처리 업무, 예정 일정, 관련 참고 자료 순서로 정리한다.
                     기록에 있는 날짜, 상태와 자료 식별자를 사용하고 담당자나 마감일을 추측하지 않는다.
                     조회에 실패했거나 정보가 부족한 부분은 확인 필요로 표시한다.
-                    이미 결재, 발송 또는 저장했다고 말하지 않는다. 제목은 제외하고 본문만 작성한다.
+                    이미 결재, 발송 또는 저장했다고 말하지 않는다.
+                    JSON 객체만 출력한다. answer에는 검토 가능한 인수인계서 본문을 넣는다.
+                    groups에는 각 기록의 key를 키로, 짧은 업무 분류명을 값으로 넣는다.
+                    예: {"answer":"주요 담당 업무 …","groups":{"file:12":"전산 점검","approval:3":"계약 관리"}}
+                    기록에 없는 key를 만들지 말고 확신이 없으면 "분류 확인 필요"로 둔다.
 
                     업무 기록:
                     """ + request.context());
@@ -88,7 +103,17 @@ public class KnowledgeController {
             return ResponseEntity.status(503).build();
         }
         if (answer.isBlank()) return ResponseEntity.status(503).build();
-        return ResponseEntity.ok(Map.of("answer", answer));
+        try {
+            int start = answer.indexOf('{');
+            int end = answer.lastIndexOf('}');
+            if (start < 0 || end <= start) return ResponseEntity.status(502).build();
+            var result = json.readTree(answer.substring(start, end + 1));
+            if (!result.path("answer").isTextual() || !result.path("groups").isObject())
+                return ResponseEntity.status(502).build();
+            return ResponseEntity.ok(result);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            return ResponseEntity.status(502).build();
+        }
     }
 
     @GetMapping("/enabled")

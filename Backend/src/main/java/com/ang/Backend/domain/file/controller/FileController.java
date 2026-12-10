@@ -135,12 +135,23 @@ public class FileController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
+    @GetMapping("/handover-download/{fileId}")
+    public ResponseEntity<Resource> downloadHandoverFile(@PathVariable Long fileId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        FileItem file = fileService.authorizeHandoverDownload(fileId, getUser(userDetails));
+        return downloadResponse(file, fileService.loadFileAsResource(fileId));
+    }
+
     // 파일 다운로드 기능
     @GetMapping("/download/{fileId}")
     public ResponseEntity<Resource> downloadFile(@PathVariable Long fileId) {
         Resource resource = fileService.loadFileAsResource(fileId);
         FileItem fileItem = fileService.getFileItem(fileId);
         
+        return downloadResponse(fileItem, resource);
+    }
+
+    private ResponseEntity<Resource> downloadResponse(FileItem fileItem, Resource resource) {
         String encodedFileName = URLEncoder.encode(fileItem.getOriginalFileName(), StandardCharsets.UTF_8)
                 .replaceAll("\\+", "%20");
 

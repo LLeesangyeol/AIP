@@ -94,53 +94,6 @@ const MemberCard = ({ member, scopeId, onClick, teamName }) => (
   </button>
 );
 
-const OrgTree = ({ dept, membersCache, onSelectMember }) => {
-  const deptGroups = getScopeGroups(dept, membersCache[dept.id] || []);
-  const directors = deptGroups.leaders;
-  const teamLeaders = dept.children.flatMap(team =>
-    getScopeGroups(team, membersCache[team.id] || []).leaders.map(member => ({ member, team }))
-  );
-
-  return (
-    <div className="org-tree">
-      <div className="tree-parent">
-        <div className="org-parent-row">
-          {directors.length === 0 ? (
-            <div className="team-empty">책임자 정보가 없습니다.</div>
-          ) : (
-            directors.map(member => (
-              <MemberCard
-                key={`${dept.id}-${getMemberId(member)}`}
-                member={member}
-                scopeId={dept.id}
-                teamName={dept.name}
-                onClick={onSelectMember}
-              />
-            ))
-          )}
-        </div>
-
-        {teamLeaders.length > 0 && (
-          <div className="org-children-block">
-            <div className="org-children-row">
-              {teamLeaders.map(({ member, team }) => (
-                <div className="org-child-node" key={`${team.id}-${getMemberId(member)}`}>
-                  <MemberCard
-                    member={member}
-                    scopeId={team.id}
-                    teamName={team.name}
-                    onClick={onSelectMember}
-                  />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 const DepartmentTree = ({ scope, leaders, members, onSelectMember }) => (
   <div className="org-tree org-dept-tree">
     <div className="tree-parent">
@@ -191,7 +144,6 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
   const [localSubPage, setLocalSubPage] = useState(currentSubPage);
   const [scopes, setScopes] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingAll, setIsLoadingAll] = useState(false);
   const [selectedMember, setSelectedMember] = useState(null);
   const [membersCache, setMembersCache] = useState({});
   const [activeTab, setActiveTab] = useState(null);
@@ -277,45 +229,6 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
     }
   }, [localSubPage, orgUnits, activeTab, activeDepartment, itCenter]);
 
-  // org-all: 전체 구성원 백그라운드 로드
-  useEffect(() => {
-    if (localSubPage !== 'org-all' || deptScopes.length === 0) return;
-
-    const scopeIdsToLoad = flattenScopeTree(itCenter ? [itCenter] : []).map(s => s.id);
-    const pendingIds = scopeIdsToLoad.filter(id => !membersCacheRef.current[id]);
-    if (pendingIds.length === 0) return;
-
-    let isCancelled = false;
-    setIsLoadingAll(true);
-
-    const loadAllMembers = async () => {
-      await Promise.all(
-        pendingIds.map(async scopeId => {
-          try {
-            const res = await getScopeMembers(scopeId);
-            const data = Array.isArray(res.data?.data) ? res.data.data : [];
-            if (!isCancelled) {
-              setMembersCache(prev => ({ ...prev, [scopeId]: data.filter(isVisibleOrgMember) }));
-            }
-          } catch (error) {
-            console.error('조직 구성원 로드 실패', error);
-            if (!isCancelled) {
-              setMembersCache(prev => ({ ...prev, [scopeId]: [] }));
-            }
-          }
-        })
-      );
-      if (!isCancelled) setIsLoadingAll(false);
-    };
-
-    loadAllMembers();
-
-    return () => {
-      isCancelled = true;
-      setIsLoadingAll(false);
-    };
-  }, [localSubPage, deptScopes, itCenter]);
-
   // org-dept: 탭 변경 시 해당 부서 구성원 로드
   useEffect(() => {
     if (localSubPage !== 'org-dept' || !activeTab) return;
@@ -361,21 +274,10 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
             {localSubPage === 'org-all' && (
               <div>
                 <h2>전체 조직도</h2>
-                {isLoadingAll && (
-                  <div className="org-loading-banner">구성원 정보를 불러오는 중...</div>
-                )}
-                {!itCenter ? (
-                  <div className="file-empty">조직 데이터가 없습니다.</div>
-                ) : (
-                  [itCenter].map(dept => (
-                    <OrgTree
-                      key={dept.id}
-                      dept={dept}
-                      membersCache={membersCache}
-                      onSelectMember={handleSelectMember}
-                    />
-                  ))
-                )}
+                <a href="/university-organization.png" target="_blank" rel="noreferrer" aria-label="전체 조직도 원본 열기">
+                  <img src="/university-organization.png" alt="영진전문대학교 전체 조직도"
+                    style={{ display: 'block', width: 'min(100%, 920px)', height: 'auto', margin: '16px auto' }} />
+                </a>
               </div>
             )}
 
