@@ -500,3 +500,22 @@
     top: -30px;
   }
 }
+
+.floating-mascot-restore img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.floating-mascot-character.is-run,
+.floating-mascot-character.is-celebrate,
+.floating-mascot-character.is-dead {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-mascot .floating-mascot-character,
+  .floating-mascot.has-alert .floating-mascot-character {
+    animation: none;
+  }
+}

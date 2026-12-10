@@ -1,16 +1,14 @@
 import '../../style/mascot.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   FiCalendar, FiCheck, FiChevronDown, FiFileText, FiFolder,
-  FiMail, FiMessageCircle, FiSend, FiX, FiLoader, FiArrowRight
+  FiMail, FiSend, FiX, FiLoader, FiArrowRight
 } from 'react-icons/fi'
 import { askAiAssistant } from '../../api/aiAssistantApi'
 
-const ANIMATION_FRAMES = {
-  idle: { count: 16, interval: 120, loop: true,  path: f => `/assets/mascot/idle/${f}.png` },
-  run:  { count: 20, interval: 70,  loop: true,  path: f => `/assets/mascot/run/${f}.png`  },
-  dead: { count: 30, interval: 55,  loop: false, path: f => `/assets/mascot/dead/${f}.png` },
-}
+const WAIGER = '/assets/mascot/waiger.svg'
+const WAIGER_ANIMATED = '/assets/mascot/waiger-animated.svg'
+const MASCOT_STATES = new Set(['idle', 'run', 'celebrate', 'dead'])
 
 const TYPE_ICONS = {
   schedule: FiCalendar,
@@ -87,7 +85,6 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
   const [bubbleOpen, setBubbleOpen] = useState(false)
   const [hasAlert, setHasAlert] = useState(false)
   const [animation, setAnimation] = useState('idle')
-  const [frame, setFrame] = useState(1)
   const [messages, setMessages] = useState([
     { role: 'bot', content: '안녕하세요! 일정·메일·문서·결재·예약발송 뭐든 물어보세요.' }
   ])
@@ -98,7 +95,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
   const dragStateRef = useRef(null)
   const dragMovedRef = useRef(false)
 
-  const frameConfig = ANIMATION_FRAMES[animation] || ANIMATION_FRAMES.idle
+  const animated = animation === 'run' || animation === 'celebrate'
   const mascotPositionStyle = position
     ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' }
     : undefined
@@ -117,25 +114,6 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  // 모든 애니메이션 프레임을 미리 캐시에 올려 src 전환 시 깨짐 방지
-  useEffect(() => {
-    Object.values(ANIMATION_FRAMES).forEach(({ count, path }) => {
-      for (let i = 1; i <= count; i++) {
-        const img = new Image()
-        img.src = path(i)
-      }
-    })
-  }, [])
-
-  useEffect(() => { setFrame(1) }, [animation])
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setFrame(f => f < frameConfig.count ? f + 1 : (frameConfig.loop ? 1 : frameConfig.count))
-    }, frameConfig.interval)
-    return () => window.clearInterval(timer)
-  }, [frameConfig.count, frameConfig.interval, frameConfig.loop])
-
   useEffect(() => {
     const onAlert = (e) => {
       const text = e.detail?.message || '새로운 AI 알림이 있어요.'
@@ -143,7 +121,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
       setCollapsed(false)
       setBubbleOpen(true)
       setMessages(prev => [...prev, { role: 'bot', content: text }])
-      if (e.detail?.animation && ANIMATION_FRAMES[e.detail.animation]) {
+      if (MASCOT_STATES.has(e.detail?.animation)) {
         setAnimation(e.detail.animation)
       }
     }
@@ -247,7 +225,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
         onPointerMove={handleDragMove} onPointerUp={handleDragEnd} onPointerCancel={handleDragEnd}
         aria-label="AI 도우미 열기"
       >
-        <FiMessageCircle />
+        <img src={WAIGER} alt="" draggable="false" />
       </button>
     )
   }
@@ -321,7 +299,10 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
         aria-label="AIP 비서 열기"
       >
         <span className="floating-mascot-alert-dot" />
-        <img src={frameConfig.path(frame)} alt="" draggable="false" />
+        <picture>
+          {animated && <source srcSet={WAIGER_ANIMATED} media="(prefers-reduced-motion: no-preference)" />}
+          <img src={WAIGER} alt="" draggable="false" />
+        </picture>
       </button>
     </div>
   )
