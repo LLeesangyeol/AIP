@@ -7,7 +7,6 @@ import {
   getPendingInbox, getProgressOutbox, getCompletedOutbox, getRejectedOutbox, getDraftOutbox,
   getApprovalAttachments, getApprovalAttachmentById, downloadApprovalPdf,
 } from '../../api/approvalApi'
-import { getSchedules } from '../../api/scheduleApi'
 import '../../style/ax-workspace.css'
 
 const unclassified = '분류 확인 필요'
@@ -38,7 +37,7 @@ function saveFile(blob, name) {
 }
 
 function recordsText(rows) {
-  return rows.map(row => '[' + row.group + '] ' + row.date + (row.endDate && row.endDate !== row.date ? ' ~ ' + row.endDate : '') + ' · ' + row.kind + ' · ' + row.title + ' (' + row.key + ')').join('\n')
+  return rows.map(row => '[' + row.group + '] ' + row.date + ' · ' + row.kind + ' · ' + row.title + ' (' + row.key + ')').join('\n')
 }
 
 async function classify(rows) {
@@ -59,9 +58,9 @@ async function classify(rows) {
 async function buildDraft(rows, period, warnings) {
   const context = JSON.stringify({
     기간: period, 자료수: rows.length, 조회상태: warnings,
-    자료: rows.slice().sort((a, b) => Number(b.status === 'IN_PROGRESS' || b.kind === '일정') -
-      Number(a.status === 'IN_PROGRESS' || a.kind === '일정')).slice(0, 35)
-      .map(({ key, kind, title, date, endDate, status, group }) => ({ key, kind, title: title.slice(0, 100), date, endDate, status, group })),
+    자료: rows.slice().sort((a, b) => Number(b.status === 'IN_PROGRESS') -
+      Number(a.status === 'IN_PROGRESS')).slice(0, 35)
+      .map(({ key, kind, title, date, status, group }) => ({ key, kind, title: title.slice(0, 100), date, status, group })),
   })
   const { data } = await api.post('/documents/knowledge/handover-summary', { context }, { timeout: 190000 })
   return data.answer.trim()
@@ -87,7 +86,7 @@ export default function Handover() {
     setNotice('')
     const range = from + ' ~ ' + to
     setPeriod(range)
-    setPhase('내 파일·결재·일정 수집 중')
+    setPhase('내 파일·결재 수집 중')
     try {
       const sources = [
         ['내 파일', () => allPages(getMyFiles)],
@@ -96,7 +95,6 @@ export default function Handover() {
         ['완료 결재', () => allPages(getCompletedOutbox)],
         ['반려 결재', () => allPages(getRejectedOutbox)],
         ['임시저장 결재', () => allPages(getDraftOutbox)],
-        ['일정', async () => (await getSchedules({ startDate: from, endDate: to })).data.data],
       ]
       if (department) sources.push(['부서 파일', () => allPages(getDepartmentFiles)])
       const results = await Promise.allSettled(sources.map(([, load]) => load()))
@@ -105,13 +103,13 @@ export default function Handover() {
       for (let i = 0; i < sources.length; i++) {
         const kind = sources[i][0]
         for (const item of results[i].value || []) {
-          const type = kind.includes('파일') ? 'file' : kind === '일정' ? 'schedule' : 'approval'
+          const type = kind.includes('파일') ? 'file' : 'approval'
           const id = type === 'file' ? item.fileId : item.id
-          const date = dateOf(type === 'schedule' ? item.startDate : item.createdAt)
-          if (id == null || (type !== 'schedule' && (!date || date < from || date > to))) continue
+          const date = dateOf(item.createdAt)
+          if (id == null || !date || date < from || date > to) continue
           const key = type + ':' + id
           if (list.has(key)) continue
-          list.set(key, { key, id, type, kind, date, endDate: item.endDate, status: item.status, selected: true,
+          list.set(key, { key, id, type, kind, date, status: item.status, selected: true,
             title: item.title || item.originalFileName || key, fileName: item.originalFileName,
             group: unclassified })
         }
@@ -174,7 +172,6 @@ export default function Handover() {
       for (const [i, row] of selected.entries()) {
         setPhase('ZIP 자료 내려받는 중 ' + (i + 1) + '/' + selected.length)
         const folder = safeName(row.group, unclassified)
-        if (row.type === 'schedule') continue
         if (row.type === 'file') {
           try {
             const response = await api.get('/files/handover-download/' + row.id, { responseType: 'blob' })
