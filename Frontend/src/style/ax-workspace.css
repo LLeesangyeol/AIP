@@ -1,0 +1,35 @@
+.ax-workspace, .ax-briefing {
+  border: 1px solid #d9e5ee;
+  border-radius: 18px;
+  padding: clamp(14px, 3vw, 24px);
+  background: linear-gradient(150deg, #f0f8fb, #fff 65%);
+  color: #172b3d;
+}
+.ax-heading, .ax-briefing-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.ax-heading h2, .ax-briefing-header h2 { margin: 0; font-size: 1.17rem; }
+.ax-heading svg { color: #096d80; }
+.ax-briefing-header { justify-content: space-between; flex-wrap: wrap; }
+.ax-briefing-header time { color: #4b6072; font-size: .85rem; }
+.ax-command { display: flex; align-items: center; gap: 10px; background: white; border: 1px solid #a6c3ce; border-radius: 12px; padding: 8px; }
+.ax-command textarea, .ax-results textarea { width: 100%; min-width: 0; resize: vertical; padding: 8px; color: inherit; font: inherit; background: white; }
+.ax-command textarea { border: 0; }
+.ax-command button, .ax-save { background: #075c73; color: white; border: 0; border-radius: 9px; padding: 10px 13px; cursor: pointer; }
+.ax-command button:disabled, .ax-save:disabled { opacity: .55; cursor: default; }
+.ax-workspace { container-type: inline-size; }
+.ai-prompt-section .prompt-input-group { overflow-y: auto; flex: 1 1 auto; }
+.ax-results { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+.ax-results > * { padding: 12px; border: 1px solid #d9e5ee; border-radius: 12px; background: white; }
+.ax-results textarea { box-sizing: border-box; border: 1px solid #a6c3ce; border-radius: 8px; margin-bottom: 8px; }
+.ax-results details { padding-block: 8px; overflow-wrap: anywhere; }
+.ax-results summary { cursor: pointer; }
+.ax-results h3, .ax-briefing-focus h3 { font-size: .95rem; margin: 0 0 8px; }
+.ax-briefing-list { border: 1px solid #d9e5ee; border-radius: 12px; overflow: hidden; }
+.ax-briefing-list button { display: grid; grid-template-columns: 34px 1fr auto 16px; align-items: center; gap: 10px; width: 100%; padding: 10px; text-align: left; color: inherit; background: white; border: 0; cursor: pointer; }
+.ax-briefing-list button + button { border-top: 1px solid #d9e5ee; }
+.ax-briefing-list button:hover { background: #edf7fa; }
+.ax-briefing-list strong { color: #075c73; }
+.ax-briefing-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #e5f3f7; color: #075c73; }
+.ax-briefing-focus { background: #eef5ff; border-radius: 10px; margin-top: 12px; padding: 12px; }
+.ax-briefing-focus ul { margin: 0; padding-left: 20px; }
+.ax-retry { background: transparent; border: 0; color: #075c73; padding: 10px 0 0; cursor: pointer; }
+@container (max-width: 500px) { .ax-results { grid-template-columns: 1fr; } }

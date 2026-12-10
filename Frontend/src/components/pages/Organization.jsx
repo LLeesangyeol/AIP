@@ -265,24 +265,23 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
     () => companyScopes.flatMap(c => c.children).filter(s => s.type === 'DEPARTMENT'),
     [companyScopes]
   );
-  const orgUnits = useMemo(
-    () => flattenScopeTree(deptScopes).filter(s => s.type !== 'COMPANY' && !s.children?.length),
-    [deptScopes]
-  );
+  const orgUnits = deptScopes;
+  const itCenter = deptScopes.find(dept => dept.name.replace(/\s/g, '') === 'IT지원센터');
+  const activeDepartment = orgUnits.find(dept => flattenScopeTree([dept]).some(unit => unit.id === activeTab?.id));
 
   // org-dept: 첫 탭 자동 선택
   useEffect(() => {
     if (localSubPage !== 'org-dept' || orgUnits.length === 0) return;
-    if (!activeTab || !orgUnits.some(u => u.id === activeTab.id)) {
-      setActiveTab(orgUnits[0]);
+    if (!activeTab || !activeDepartment) {
+      setActiveTab(itCenter ?? orgUnits[0]);
     }
-  }, [localSubPage, orgUnits, activeTab]);
+  }, [localSubPage, orgUnits, activeTab, activeDepartment, itCenter]);
 
   // org-all: 전체 구성원 백그라운드 로드
   useEffect(() => {
     if (localSubPage !== 'org-all' || deptScopes.length === 0) return;
 
-    const scopeIdsToLoad = flattenScopeTree(deptScopes).map(s => s.id);
+    const scopeIdsToLoad = flattenScopeTree(itCenter ? [itCenter] : []).map(s => s.id);
     const pendingIds = scopeIdsToLoad.filter(id => !membersCacheRef.current[id]);
     if (pendingIds.length === 0) return;
 
@@ -315,7 +314,7 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
       isCancelled = true;
       setIsLoadingAll(false);
     };
-  }, [localSubPage, deptScopes]);
+  }, [localSubPage, deptScopes, itCenter]);
 
   // org-dept: 탭 변경 시 해당 부서 구성원 로드
   useEffect(() => {
@@ -365,10 +364,10 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
                 {isLoadingAll && (
                   <div className="org-loading-banner">구성원 정보를 불러오는 중...</div>
                 )}
-                {deptScopes.length === 0 ? (
+                {!itCenter ? (
                   <div className="file-empty">조직 데이터가 없습니다.</div>
                 ) : (
-                  deptScopes.map(dept => (
+                  [itCenter].map(dept => (
                     <OrgTree
                       key={dept.id}
                       dept={dept}
@@ -388,12 +387,24 @@ export default function Organization({ currentSubPage = 'org-all', onSendMail, o
                       key={unit.id}
                       type="button"
                       onClick={() => handleTabChange(unit)}
-                      className={`org-tab-btn ${activeTab?.id === unit.id ? 'active' : ''}`}
+                      className={`org-tab-btn ${activeDepartment?.id === unit.id ? 'active' : ''}`}
                     >
                       {unit.name}
                     </button>
                   ))}
                 </div>
+
+                {activeDepartment?.children.length > 0 && (
+                  <div className="org-tabs" aria-label={activeDepartment.name + ' 소속 팀'}>
+                    {flattenScopeTree([activeDepartment]).map(unit => (
+                      <button key={unit.id} type="button" aria-pressed={activeTab?.id === unit.id}
+                        className={`org-tab-btn ${activeTab?.id === unit.id ? 'active' : ''}`}
+                        onClick={() => handleTabChange(unit)}>
+                        {unit.id === activeDepartment.id ? '부서 구성원' : unit.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {activeTab ? (
                   <div>

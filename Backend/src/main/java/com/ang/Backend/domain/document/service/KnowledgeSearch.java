@@ -64,7 +64,7 @@ public class KnowledgeSearch {
             int start = payload.path("start").asInt(-1);
             int end = payload.path("end").asInt(-1);
             if (body == null || start < 0 || end <= start || end > body.length()) continue;
-            hits.put(id, new Hit(id, doc.getTitle(), body.substring(start, Math.min(end, start + 240))));
+            hits.put(id, new Hit(id, doc.getTitle(), body.substring(start, Math.min(end, start + 640))));
             if (hits.size() == 5) break;
         }
         return List.copyOf(hits.values());

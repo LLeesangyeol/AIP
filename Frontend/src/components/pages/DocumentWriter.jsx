@@ -961,9 +961,7 @@ export default function DocumentWriter() {
               </section>
             )}
 
-            <KnowledgeLookup attachedDocs={attachedDocs} onAttach={hit =>
-              setAttachedDocs(previous => previous.some(doc => doc.docId === hit.docId)
-                ? previous : [...previous, { docId: hit.docId, title: hit.title }])} />
+            <KnowledgeLookup busy={aiLoading} onSave={startGeneration} />
             <AdministrativeDraft source={selectedDoc} busy={aiLoading} onSave={startGeneration} />
             <textarea
               value={prompt}

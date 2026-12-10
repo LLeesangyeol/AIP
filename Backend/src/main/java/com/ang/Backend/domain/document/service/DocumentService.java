@@ -360,7 +360,7 @@ public class DocumentService {
         });
     }
 
-    private String callAiChat(String message) {
+    public String callAiChat(String message) {
         if (aiBaseUrl == null || aiBaseUrl.isBlank()) {
             throw new CustomException(ErrorCode.INTERNAL_SERVER_ERROR, "AI 서버 주소가 설정되지 않았습니다.");
         }
