@@ -36,10 +36,25 @@ public class DataInitializer {
     @Bean
     public CommandLineRunner initData() {
         return args -> {
+            backfillUserPositions();
             initRoles();
             initScopes();
             initUsers();
         };
+    }
+
+    private void backfillUserPositions() {
+        userRepository.findAll().stream()
+                .filter(u -> u.getPosition() == null || u.getPosition().isBlank())
+                .forEach(u -> userMembershipRepository.findByUser(u).stream()
+                        .map(UserMembership::getPosition)
+                        .filter(p -> p != null && !p.isBlank())
+                        .findFirst()
+                        .ifPresent(p -> {
+                            u.setPosition(p);
+                            userRepository.save(u);
+                            log.info("[DataInitializer] {} 직급을 '{}'로 백필했습니다.", u.getEmpNo(), p);
+                        }));
     }
 
     private void initRoles() {
@@ -53,6 +68,8 @@ public class DataInitializer {
         insertScopeIfAbsent("DEPT_IT", "IT지원센터", ScopeType.DEPARTMENT, "COMPANY01");
         insertScopeIfAbsent("IT_DEV", "개발팀", ScopeType.TEAM, "DEPT_IT");
         insertScopeIfAbsent("IT_OPS", "운영팀", ScopeType.TEAM, "DEPT_IT");
+        ensureItTeamParent("IT_DEV", "개발팀", "DEPT_IT");
+        ensureItTeamParent("IT_OPS", "운영팀", "DEPT_IT");
         insertScopeIfAbsent("DEPT_EDU",          "평생교육원",                           ScopeType.DEPARTMENT, "COMPANY01");
         insertScopeIfAbsent("ANG-EDU-OP_COMM",   "평생교육원 운영위원회",                 ScopeType.TEAM,       "DEPT_EDU");
         insertScopeIfAbsent("ANG-EDU-STAND_COMM","상임위원",                             ScopeType.TEAM,       "DEPT_EDU");
@@ -102,6 +119,20 @@ public class DataInitializer {
                     .description(description)
                     .build());
             log.info("[DataInitializer] 역할 생성: {} (level={})", name, level);
+        }
+    }
+
+    private void ensureItTeamParent(String teamCode, String teamName, String parentCode) {
+        Scope team = scopeRepository.findByScopeCode(teamCode).orElse(null);
+        Scope parent = scopeRepository.findByScopeCode(parentCode).orElse(null);
+        if (team == null || parent == null) {
+            return;
+        }
+        if (!teamName.equals(team.getName()) || !parent.equals(team.getParentScope())) {
+            team.setName(teamName);
+            team.setParentScope(parent);
+            scopeRepository.save(team);
+            log.info("[DataInitializer] {} 소속을 {}로 설정했습니다.", teamName, parentCode);
         }
     }
 

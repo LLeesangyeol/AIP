@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { session } from '../../utils/storageUtils'
+import { showAlert } from '../../utils/alertUtils'
 import { getNotifications, markNotificationAsRead, markAllNotificationsAsRead } from '../../api/notificationApi'
 import TopNavBar from './TopNavBar'
 import Home from '../pages/Home'
@@ -37,10 +39,13 @@ const DEFAULT_SUB_PAGES = {
   esignature: 'esignature-waiting',
   file: 'file-my',
   board: 'board',
-  mail: 'mail-compose',
+  mail: 'mail-inbox',
   org: 'org-all',
   admin: 'admin-approval',
 }
+
+const TOP_NAV_MENU_IDS = ['home', 'document', 'esignature', 'calendar', 'file', 'board', 'mail', 'chat', 'organization', 'admin']
+const DASHBOARD_PAGE_QUERY_KEY = 'page'
 
 // main-content--fill이 필요한 카테고리 (자체 높이 채움 레이아웃)
 const FILL_CATEGORIES = new Set(['esignature', 'board', 'mail'])
@@ -50,64 +55,135 @@ const getMainCategory = (page) => {
   return category === 'organization' ? 'org' : category
 }
 
+const normalizeDashboardPage = (page) => {
+  if (!page) return null
+
+  if (TOP_NAV_MENU_IDS.includes(page)) {
+    const category = page === 'organization' ? 'org' : page
+    return DEFAULT_SUB_PAGES[category] || page
+  }
+
+  const category = getMainCategory(page)
+  return PAGE_COMPONENTS[category] ? page : null
+}
+
 export default function Dashboard() {
   const navigate = useNavigate()
-  const [user, setUser] = useState(null)
-  const [currentPage, setCurrentPage] = useState('home-dashboard')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const pageParam = searchParams.get(DASHBOARD_PAGE_QUERY_KEY)
+  const queryClient = useQueryClient()
+  const [user] = useState(() => session.getUser())
+  const [currentPage, setCurrentPage] = useState(
+    () => normalizeDashboardPage(pageParam)
+      || normalizeDashboardPage(session.getDashboardPage())
+      || 'home-dashboard'
+  )
   const [contactRequest, setContactRequest] = useState(null)
-  const [isChatWindowOpen, setIsChatWindowOpen] = useState(false)
+  const [isChatWindowOpen, setIsChatWindowOpen] = useState(
+    () => session.isChatWindowOpen()
+  )
   const [chatContactRequest, setChatContactRequest] = useState(null)
   const [chatUnreadCount, setChatUnreadCount] = useState(0)
-  const [notifications, setNotifications] = useState([])
 
-  useEffect(() => {
-    getNotifications(0, 30)
-      .then(res => setNotifications(res.data?.data?.content || []))
-      .catch(() => {})
-  }, [])
+  // 알림 목록 조회 (React Query)
+  const { data: notifications = [] } = useQuery({
+    queryKey: ['notifications'],
+    queryFn: async () => {
+      const res = await getNotifications(0, 30)
+      return res.data?.data?.content || []
+    },
+    enabled: !!session.getToken(),
+    refetchInterval: 60000, // 1분마다 자동 갱신
+  })
+
+  // 알림 읽음 처리 (Mutation)
+  const markReadMutation = useMutation({
+    mutationFn: (id) => markNotificationAsRead(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    }
+  })
+
+  const markAllReadMutation = useMutation({
+    mutationFn: () => markAllNotificationsAsRead(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    }
+  })
 
   const handleNewNotification = useCallback((notification) => {
-    setNotifications(prev => [notification, ...prev])
-  }, [])
+    // 새 알림 수신 시 캐시 데이터 업데이트
+    queryClient.setQueryData(['notifications'], (old = []) => [notification, ...old])
+  }, [queryClient])
 
-  const handleMarkRead = useCallback(async (id) => {
-    await markNotificationAsRead(id).catch(() => {})
-    setNotifications(prev => prev.filter(n => n.id !== id))
-  }, [])
+  const handleMarkRead = useCallback((id) => {
+    markReadMutation.mutate(id)
+  }, [markReadMutation])
 
-  const handleMarkAllRead = useCallback(async () => {
-    await markAllNotificationsAsRead().catch(() => {})
-    setNotifications([])
-  }, [])
+  const handleMarkAllRead = useCallback(() => {
+    markAllReadMutation.mutate()
+  }, [markAllReadMutation])
 
   useEffect(() => {
-    const user = session.getUser()
     const token = session.getToken()
     if (!user || !token) {
       session.clear()
       navigate('/login', { replace: true })
+    }
+  }, [navigate, user])
+
+  useEffect(() => {
+    session.setDashboardPage(currentPage)
+  }, [currentPage])
+
+  useEffect(() => {
+    const pageFromUrl = normalizeDashboardPage(pageParam)
+
+    if (pageFromUrl) {
+      if (pageFromUrl !== currentPage) setCurrentPage(pageFromUrl)
       return
     }
-    setUser(user)
-  }, [navigate])
+
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set(DASHBOARD_PAGE_QUERY_KEY, currentPage)
+      return next
+    }, { replace: true })
+  }, [currentPage, pageParam, setSearchParams])
+
+  useEffect(() => {
+    session.setChatWindowOpen(isChatWindowOpen)
+  }, [isChatWindowOpen])
 
   const handleLogout = () => {
     session.clear()
-    alert('로그아웃되었습니다.')
+    showAlert('로그아웃되었습니다.', 'success')
     navigate('/login', { replace: true })
   }
 
-  const handlePageChange = (pageId) => {
-    const topNavMenuIds = ['home', 'document', 'esignature', 'calendar', 'file', 'board', 'mail', 'chat', 'organization', 'admin']
+  const moveDashboardPage = useCallback((pageId, options = {}) => {
+    const nextPage = normalizeDashboardPage(pageId)
+    if (!nextPage) return
 
-    if (topNavMenuIds.includes(pageId)) {
+    if (nextPage !== currentPage) setCurrentPage(nextPage)
+    if (pageParam === nextPage) return
+
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev)
+      next.set(DASHBOARD_PAGE_QUERY_KEY, nextPage)
+      return next
+    }, { replace: Boolean(options.replace) })
+  }, [currentPage, pageParam, setSearchParams])
+
+  const handlePageChange = (pageId) => {
+    if (TOP_NAV_MENU_IDS.includes(pageId)) {
       const incomingCategory = pageId === 'organization' ? 'org' : pageId
       const currentCategory = getMainCategory(currentPage)
       if (incomingCategory !== currentCategory) {
-        setCurrentPage(DEFAULT_SUB_PAGES[incomingCategory] || pageId)
+        moveDashboardPage(DEFAULT_SUB_PAGES[incomingCategory] || pageId)
       }
     } else {
-      setCurrentPage(pageId)
+      moveDashboardPage(pageId)
     }
   }
 
@@ -118,7 +194,7 @@ export default function Dashboard() {
 
   const openMailCompose = (contact) => {
     setContactRequest({ channel: 'mail', contact, requestId: Date.now() })
-    setCurrentPage('mail-compose')
+    moveDashboardPage('mail-compose')
   }
 
   const openPrivateChat = (contact) => {
@@ -182,12 +258,10 @@ export default function Dashboard() {
         onUnreadCountChange={setChatUnreadCount}
         onNotification={handleNewNotification}
       />
-      {mainCategory !== 'esignature' && (
-        <FloatingMascot
-          mode={mainCategory === 'document' ? 'ai' : 'default'}
-          onSubPageChange={handlePageChange}
-        />
-      )}
+      <FloatingMascot
+        mode={mainCategory === 'document' ? 'ai' : 'default'}
+        onSubPageChange={handlePageChange}
+      />
     </div>
   )
 }

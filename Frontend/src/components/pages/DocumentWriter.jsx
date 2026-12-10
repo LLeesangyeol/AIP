@@ -1,15 +1,25 @@
 import AdministrativeDraft from './AdministrativeDraft'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import '../../style/document.css'
 import '../../style/AIprompt.css'
-import { useState, useEffect, useRef } from 'react'
-import api from '../../api/axios'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import FileSourceModal from '../common/FileSourceModal'
+import { showAlert } from '../../utils/alertUtils'
+// 리뷰 반영: 불필요한 axios import 제거
 import {
   getMyDocuments,
   getDepartmentDocuments,
   deleteDocument,
-  downloadDocumentFile,
-  updateDocument
+  updateDocument,
+  uploadDocument,
+  getDocumentOriginalContent,
 } from '../../api/documentApi'
+// 리뷰 반영: fileApi의 downloadFile 사용
+import { getFilePreview, downloadFile } from '../../api/fileApi'
+import { getMyScopes } from '../../api/scopeApi'
+// 리뷰 반영: 공통 유틸리티 사용
+import { formatDate, formatDateTime } from '../../utils/dateUtils'
+import { getBaseName, getExtension } from '../../utils/fileUtils'
 // removed mock data imports - use backend APIs only
 import {
   getDocumentPreviewKind,
@@ -105,14 +115,13 @@ const createDisplaySummary = (document) => {
 }
 
 export default function DocumentWriter() {
+  const queryClient = useQueryClient()
   const [openDocumentTabs, setOpenDocumentTabs] = useState(() => [createDraftDocumentTab()])
   const [activeDocumentTabId, setActiveDocumentTabId] = useState(() => null)
-  const [documents, setDocuments] = useState([])
-  const [filteredDocuments, setFilteredDocuments] = useState([])
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedDoc, setSelectedDoc] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  
+  // 리팩토링: React Query 도입. 기존 loading, error, documents useState 제거
   const [prompt, setPrompt] = useState('')
   const [attachedDocs, setAttachedDocs] = useState([])
   const [category, setCategory] = useState('my')
@@ -130,6 +139,7 @@ export default function DocumentWriter() {
   const [generationSummary, setGenerationSummary] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
+  const [showFileSourceModal, setShowFileSourceModal] = useState(false)
   const [uploadTitle, setUploadTitle] = useState('')
   const [uploadFile, setUploadFile] = useState(null)
   const [uploadTargetScopeId, setUploadTargetScopeId] = useState('')
@@ -139,10 +149,79 @@ export default function DocumentWriter() {
   const [docxEditMode, setDocxEditMode] = useState(false)
   const [titleEditMode, setTitleEditMode] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
-  const [isTitleSaving, setIsTitleSaving] = useState(false)
-  const fileInputRef = useRef(null)
+  
   const mountedRef = useRef(true)
   const { isGenerating: aiLoading, startGeneration } = useAiGeneration()
+
+  // 리팩토링: React Query의 useQuery를 사용하여 데이터 패칭 로직 간소화
+  const { data: documents = [], isLoading: loading, isError: isFetchError } = useQuery({
+    queryKey: ['documents', category, selectedScopeId],
+    queryFn: async () => {
+      let response
+      if (category === 'my') {
+        response = await getMyDocuments({ size: 1000 })
+      } else {
+        const scopeParam = selectedScopeId === 'all' ? null : selectedScopeId
+        response = await getDepartmentDocuments({ keyword: null, scopeId: scopeParam, size: 1000 })
+      }
+      return extractDocumentList(response.data?.data) // 백엔드에서 규격화된 데이터를 그대로 매핑
+    }
+  })
+
+  // 리팩토링: 삭제 로직을 useMutation으로 교체 및 캐시 무효화 적용
+  const deleteMutation = useMutation({
+    mutationFn: (docId) => deleteDocument(docId),
+    onSuccess: (_, docId) => {
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      setOpenDocumentTabs(prev => prev.map(tab => (
+        tab.doc?.docId === docId ? { ...tab, doc: null } : tab
+      )))
+      if (selectedDoc?.docId === docId) setSelectedDoc(null)
+      window.dispatchEvent(new CustomEvent('ang:mascot-alert', {
+        detail: { message: '문서를 휴지통으로 보냈어요.' },
+      }))
+    },
+    onError: (err) => {
+      showAlert('삭제 실패: ' + (err.response?.data?.message || '오류가 발생했습니다.'), 'error')
+    }
+  })
+
+  // 리팩토링: 수정 로직을 useMutation으로 교체 및 캐시 무효화 적용
+  const updateMutation = useMutation({
+    mutationFn: ({ docId, nextTitle }) => updateDocument(docId, { title: nextTitle }),
+    onSuccess: (_, { docId, nextTitle }) => {
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+      const applyTitle = doc => doc.docId === docId ? { ...doc, title: nextTitle } : doc
+      setSelectedDoc(prev => prev ? { ...prev, title: nextTitle } : prev)
+      setAttachedDocs(prev => prev.map(applyTitle))
+      setOpenDocumentTabs(prev => prev.map(tab => (
+        tab.doc?.docId === docId ? { ...tab, doc: applyTitle(tab.doc) } : tab
+      )))
+      setTitleEditMode(false)
+    },
+    onError: (err) => {
+      showAlert(err.response?.data?.message || err.message || '문서 제목 수정에 실패했습니다.', 'error')
+    }
+  })
+
+  // 검색어 필터링 및 정렬 (documents가 변경될 때마다 자동 수행)
+  const filteredDocuments = useMemo(() => {
+    const filtered = documents.filter((doc) => {
+      const matchSearch = searchTerm
+        ? (doc.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+           (doc.ownerName && doc.ownerName.toLowerCase().includes(searchTerm.toLowerCase())) ||
+           (doc.originalContent && doc.originalContent.toLowerCase().includes(searchTerm.toLowerCase())))
+        : true
+      return matchSearch
+    })
+
+    return [...filtered].sort((a, b) => {
+      if (sortOrder === 'newest') return new Date(b.createdAt) - new Date(a.createdAt)
+      if (sortOrder === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt)
+      if (sortOrder === 'title') return (a.title || "").localeCompare(b.title || "")
+      return 0
+    })
+  }, [documents, searchTerm, sortOrder])
 
   useEffect(() => {
     setActiveDocumentTabId((currentId) => currentId || openDocumentTabs[0]?.id || null)
@@ -157,7 +236,7 @@ export default function DocumentWriter() {
   useEffect(() => {
     const fetchScopes = async () => {
       try {
-        const res = await api.get('/scopes/my')
+        const res = await getMyScopes()
         const scopes = res.data?.data || []
         setMyScopes(scopes)
       } catch (err) {
@@ -169,10 +248,6 @@ export default function DocumentWriter() {
   }, [])
 
   useEffect(() => {
-    fetchDocuments()
-  }, [category, selectedScopeId])
-
-  useEffect(() => {
     setDocxEditInstructions([])
     setDocxEditMode(false)
   }, [selectedDoc?.docId])
@@ -182,12 +257,8 @@ export default function DocumentWriter() {
       const generatedDocument = event.detail?.document
       if (!generatedDocument) return
 
-      if (category === 'my') {
-        setDocuments((currentDocuments) => {
-          const exists = currentDocuments.some((doc) => doc.docId === generatedDocument.docId)
-          return exists ? currentDocuments : [generatedDocument, ...currentDocuments]
-        })
-      }
+      queryClient.invalidateQueries({ queryKey: ['documents'] })
+
       setOpenDocumentTabs((currentTabs) => currentTabs.map((tab) => (
         tab.id === activeDocumentTabId ? { ...tab, doc: generatedDocument } : tab
       )))
@@ -203,26 +274,6 @@ export default function DocumentWriter() {
     window.addEventListener('ang:ai-document-generated', handleGeneratedDocument)
     return () => window.removeEventListener('ang:ai-document-generated', handleGeneratedDocument)
   }, [activeDocumentTabId, category])
-
-  useEffect(() => {
-    const filtered = documents.filter((doc) => {
-      const matchesSearch =
-        doc.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (doc.originalContent && doc.originalContent.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (doc.originalFileName && doc.originalFileName.toLowerCase().includes(searchTerm.toLowerCase()))
-
-      return matchesSearch
-    })
-
-    // Apply sorting
-    const sorted = [...filtered].sort((a, b) => {
-      const dateA = new Date(a.createdAt).getTime()
-      const dateB = new Date(b.createdAt).getTime()
-      return sortOrder === 'newest' ? dateB - dateA : dateA - dateB
-    })
-
-    setFilteredDocuments(sorted)
-  }, [searchTerm, documents, sortOrder])
 
   useEffect(() => {
     if (!aiLoading || !aiProgressMode) return undefined
@@ -250,7 +301,21 @@ export default function DocumentWriter() {
 
       const previewKind = getDocumentPreviewKind(selectedDoc)
 
-      if (previewKind === 'text') return
+      if (previewKind === 'text') {
+        if (!selectedDoc.docId) return
+        try {
+          setPreviewLoading(true)
+          const res = await getDocumentOriginalContent(selectedDoc.docId)
+          const content = res.data?.data ?? ''
+          setPreviewData(new TextEncoder().encode(content).buffer)
+        } catch (err) {
+          console.error('텍스트 미리보기 로드 실패:', err)
+          setPreviewError('텍스트를 불러올 수 없습니다.')
+        } finally {
+          setPreviewLoading(false)
+        }
+        return
+      }
 
       if (
         !selectedDoc.fileId &&
@@ -290,9 +355,7 @@ export default function DocumentWriter() {
 
       try {
         setPreviewLoading(true)
-        const response = await api.get(`/files/preview/${previewFileId}`, {
-          responseType: 'blob',
-        })
+        const response = await getFilePreview(previewFileId)
         const blob = response.data
 
         if (['word', 'excel', 'hwp', 'hwpx'].includes(previewKind)) {
@@ -343,22 +406,27 @@ export default function DocumentWriter() {
 
   const startTitleEdit = () => {
     if (!selectedDoc) return
-    setTitleDraft(selectedDoc.title || '')
+    setTitleDraft(getBaseName(selectedDoc.title) || '')
     setTitleEditMode(true)
   }
 
   const cancelTitleEdit = () => {
-    setTitleDraft(selectedDoc?.title || '')
+    setTitleDraft(getBaseName(selectedDoc?.title) || '')
     setTitleEditMode(false)
   }
 
   const saveTitleEdit = async () => {
     if (!selectedDoc || isTitleSaving) return
-    const nextTitle = titleDraft.trim()
-    if (!nextTitle) {
-      alert('문서 제목을 입력해 주세요.')
+    const baseName = titleDraft.trim()
+    if (!baseName) {
+      showAlert('문서 제목을 입력해 주세요.', 'warning')
       return
     }
+    
+    // 원래 확장자를 가져와서 새 이름에 붙여줍니다.
+    const ext = getExtension(selectedDoc.title)
+    const nextTitle = baseName + ext
+
     if (nextTitle === selectedDoc.title) {
       setTitleEditMode(false)
       return
@@ -366,17 +434,9 @@ export default function DocumentWriter() {
 
     try {
       setIsTitleSaving(true)
-      await updateDocument(selectedDoc.docId, { title: nextTitle })
-      const applyTitle = doc => doc.docId === selectedDoc.docId ? { ...doc, title: nextTitle } : doc
-      setSelectedDoc(prev => prev ? { ...prev, title: nextTitle } : prev)
-      setDocuments(prev => prev.map(applyTitle))
-      setAttachedDocs(prev => prev.map(applyTitle))
-      setOpenDocumentTabs(prev => prev.map(tab => (
-        tab.doc?.docId === selectedDoc.docId ? { ...tab, doc: applyTitle(tab.doc) } : tab
-      )))
-      setTitleEditMode(false)
+      await updateMutation.mutateAsync({ docId: selectedDoc.docId, nextTitle })
     } catch (err) {
-      alert(err.response?.data?.message || err.message || '문서 제목 수정에 실패했습니다.')
+      // Error handled by mutation onError
     } finally {
       setIsTitleSaving(false)
     }
@@ -387,7 +447,7 @@ export default function DocumentWriter() {
 
     try {
       setIsExporting(true)
-      const res = await downloadDocumentFile(selectedDoc.fileId)
+      const res = await downloadFile(selectedDoc.fileId)
 
       const disposition = res.headers['content-disposition']
       let filename = selectedDoc.originalFileName || selectedDoc.title || 'document'
@@ -434,30 +494,9 @@ export default function DocumentWriter() {
       }))
     } catch (err) {
       console.error('문서다운로드 실패:', err)
-      alert(err.response?.data?.message || err.message || '문서다운로드에 실패했습니다.')
+      showAlert(err.response?.data?.message || err.message || '문서다운로드에 실패했습니다.', 'error')
     } finally {
       setIsExporting(false)
-    }
-  }
-
-  const fetchDocuments = async () => {
-    try { 
-      setLoading(true)
-      let response
-      if (category === 'my') {
-        response = await getMyDocuments()
-      } else {
-        const scopeParam = selectedScopeId === 'all' ? null : selectedScopeId
-        response = await getDepartmentDocuments({ keyword: null, scopeId: scopeParam })
-      }
-      setDocuments(extractDocumentList(response.data?.data))
-      setError(null)
-    } catch (err) {
-      console.error('문서 목록 조회 실패:', err)
-      setError('문서 목록을 불러올 수 없습니다.')
-      setDocuments([])
-    } finally {
-      setLoading(false)
     }
   }
 
@@ -479,16 +518,12 @@ export default function DocumentWriter() {
         formData.append('targetScopeId', uploadTargetScopeId)
       }
       
-      const response = await api.post('/documents', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const response = await uploadDocument(formData)
 
       if (response.data?.success) {
         const newDoc = { ...response.data.data, source: 'uploaded' }
-        if (category === 'my' && !uploadTargetScopeId) {
-          setDocuments([newDoc, ...documents])
-        } else if (category === 'dept' && uploadTargetScopeId) {
-          // If we are in department view and uploaded to a department, we should ideally refresh or check if it matches
-          fetchDocuments()
-        }
+        queryClient.invalidateQueries({ queryKey: ['documents'] })
+        
         setOpenDocumentTabs((currentTabs) => currentTabs.map((tab) => (
           tab.id === activeDocumentTabId ? { ...tab, doc: newDoc } : tab
         )))
@@ -505,7 +540,7 @@ export default function DocumentWriter() {
       }
     } catch (err) {
       console.error('파일 업로드 실패:', err)
-      alert(err.response?.data?.message || err.message || '파일 업로드에 실패했습니다.')
+      showAlert(err.response?.data?.message || err.message || '파일 업로드에 실패했습니다.', 'error')
     } finally {
       setIsUploading(false)
     }
@@ -514,19 +549,7 @@ export default function DocumentWriter() {
   const handleDelete = async (e, docId) => {
     e.stopPropagation()
     if (!window.confirm('정말 삭제하시겠습니까? 삭제된 문서는 휴지통으로 이동합니다.')) return
-    try {
-      await deleteDocument(docId)
-      setDocuments(prev => prev.filter(d => d.docId !== docId))
-      setOpenDocumentTabs(prev => prev.map(tab => (
-        tab.doc?.docId === docId ? { ...tab, doc: null } : tab
-      )))
-      if (selectedDoc?.docId === docId) setSelectedDoc(null)
-      window.dispatchEvent(new CustomEvent('ang:mascot-alert', {
-        detail: { message: '문서를 휴지통으로 보냈어요.' },
-      }))
-    } catch (err) {
-      alert('삭제 실패: ' + (err.response?.data?.message || '오류가 발생했습니다.'))
-    }
+    deleteMutation.mutate(docId)
   }
 
   const handleAddToPrompt = () => {
@@ -606,7 +629,7 @@ export default function DocumentWriter() {
     const hasDocxEditInstructions = mode === 'edit' && selectedKind === 'word' && docxEditInstructions.length > 0
 
     if (!prompt.trim() && !hasDocxEditInstructions) {
-      alert('프롬프트를 입력하세요.')
+      showAlert('프롬프트를 입력하세요.', 'warning')
       return
     }
 
@@ -634,12 +657,12 @@ export default function DocumentWriter() {
             : 'docx'
 
     if (mode === 'edit' && !selectedDoc) {
-      alert('수정할 문서를 선택하세요.')
+      showAlert('수정할 문서를 선택하세요.', 'warning')
       return
     }
 
     if (mode === 'edit' && !editOutputFormat) {
-      alert('이미지 형식은 AI 수정을 지원하지 않습니다.')
+      showAlert('이미지 형식은 AI 수정을 지원하지 않습니다.', 'warning')
       return
     }
 
@@ -682,7 +705,7 @@ export default function DocumentWriter() {
     } catch (err) {
       console.error('AI 문서 생성 실패:', err)
       if (mountedRef.current) {
-        alert(err.response?.data?.message || err.message || 'AI 문서 생성에 실패했습니다.')
+        showAlert(err.response?.data?.message || err.message || 'AI 문서 생성에 실패했습니다.', 'error')
       }
     } finally {
       if (mountedRef.current) {
@@ -708,7 +731,7 @@ export default function DocumentWriter() {
                 title={tab.doc?.title || '문서 선택'}
               >
                 <FiFileText />
-                <span>{tab.doc?.title || 'Untitled'}</span>
+                <span>{getBaseName(tab.doc?.title) || 'Untitled'}</span>
                 <button
                   type="button"
                   className="document-tab-close"
@@ -773,7 +796,7 @@ export default function DocumentWriter() {
                       </>
                     ) : (
                       <>
-                        <h2 className="selected-document-title">{selectedDoc.title}</h2>
+                        <h2 className="selected-document-title">{getBaseName(selectedDoc.title)}</h2>
                         <button
                           type="button"
                           className="document-title-icon-button"
@@ -877,7 +900,7 @@ export default function DocumentWriter() {
                 >
                   ×
                 </button>
-                <span className="tab-name">{doc.title}</span>
+                <span className="tab-name">{getBaseName(doc.title)}</span>
               </div>
             ))}
 
@@ -909,7 +932,7 @@ export default function DocumentWriter() {
                 }}
               >
                 <span className="tab-add-btn">+</span>
-                <span className="tab-name">{selectedDoc.title}</span>
+                <span className="tab-name">{getBaseName(selectedDoc.title)}</span>
               </div>
             )}
           </div>
@@ -924,7 +947,7 @@ export default function DocumentWriter() {
                 <div className="ai-generation-summary-content">
                   <div className="ai-generation-summary-header">
                     <span className="ai-generation-summary-kicker">생성 완료</span>
-                    <strong>{generationSummary.title}</strong>
+                    <strong>{getBaseName(generationSummary.title)}</strong>
                   </div>
                   <p>{generationSummary.summary}</p>
                   <div className="ai-generation-summary-meta">
@@ -1076,8 +1099,8 @@ export default function DocumentWriter() {
             <div className="document-list document-picker-list">
               {loading ? (
                 <div className="loading">로딩 중...</div>
-              ) : error ? (
-                <div className="error">{error}</div>
+              ) : isFetchError ? (
+                <div className="error">문서 목록을 불러올 수 없습니다.</div>
               ) : filteredDocuments.length === 0 ? (
                 <div className="empty-state">
                   {documents.length === 0 ? '문서가 없습니다.' : '검색 결과가 없습니다.'}
@@ -1090,7 +1113,7 @@ export default function DocumentWriter() {
                     onClick={() => handleSelectDocument(doc)}
                   >
                     <div className="document-item-row">
-                      <div className="doc-title">{doc.title}</div>
+                      <div className="doc-title">{getBaseName(doc.title)}</div>
                       <div className="document-item-actions">
                         <span className={`doc-type-tag doc-type-tag--${getDocumentPreviewKind(doc)}`}>
                           {getFileTypeLabel(doc)}
@@ -1112,14 +1135,7 @@ export default function DocumentWriter() {
                       )}
                     </div>
                     <div className="doc-date">
-                      {new Date(doc.createdAt).toLocaleString('ko-KR', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: false
-                      })}
+                      {formatDate(doc.createdAt)}
                     </div>
                   </div>
                 ))
@@ -1190,15 +1206,24 @@ export default function DocumentWriter() {
                 </select>
               </div>
 
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={e => {
-                  const file = e.target.files[0];
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setShowFileSourceModal(true)}
+                style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+              >
+                {uploadFile ? uploadFile.name : '파일 선택...'}
+              </button>
+              <FileSourceModal
+                isOpen={showFileSourceModal}
+                onClose={() => setShowFileSourceModal(false)}
+                onFilesSelected={(files) => {
+                  const file = files[0];
                   setUploadFile(file);
                   if (file && !uploadTitle) setUploadTitle(file.name);
+                  setShowFileSourceModal(false);
                 }}
-                required
+                multiple={false}
               />
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowUploadModal(false)}>취소</button>

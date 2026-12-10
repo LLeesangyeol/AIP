@@ -9,7 +9,6 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from urllib.parse import quote
 from pydantic import BaseModel
-from pydantic import BaseModel
 
 try:
     import pythoncom
@@ -38,11 +37,6 @@ HWP_RETRY_DELAY_SECONDS = float(os.getenv("HWP_RETRY_DELAY_SECONDS", "1"))
 WORD_MAX_ATTEMPTS = int(os.getenv("WORD_MAX_ATTEMPTS", str(HWP_MAX_ATTEMPTS)))
 WORD_RETRY_DELAY_SECONDS = float(os.getenv("WORD_RETRY_DELAY_SECONDS", str(HWP_RETRY_DELAY_SECONDS)))
 WORD_EXPORT_FORMAT_PDF = 17
-
-
-class CreateHwpRequest(BaseModel):
-    title: str | None = None
-    content: str
 
 
 class CreateHwpRequest(BaseModel):
@@ -102,6 +96,8 @@ async def replace_hwp(
             media_type=CONTENT_TYPES[output_format],
             filename=download_name,
         )
+
+
 
 
 @app.post("/hwp/create")
@@ -220,6 +216,8 @@ def _save_with_hwp(input_path: Path, output_path: Path, output_format: str, befo
     if isinstance(last_error, HTTPException):
         raise last_error
     raise HTTPException(status_code=500, detail=f"HWP automation failed after {HWP_MAX_ATTEMPTS} attempts: {last_error}") from last_error
+
+
 
 
 def _save_new_with_hwp(output_path: Path, output_format: str, before_save=None) -> None:
@@ -410,6 +408,8 @@ def _all_replace(hwp, find_text: str, replace_text: str) -> None:
     params.Direction = 2
     params.FindType = 1
     hwp.HAction.Execute("AllReplace", params.HSet)
+
+
 
 
 
