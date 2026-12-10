@@ -26,6 +26,14 @@ public interface DocumentRepository extends JpaRepository<DocumentEntity, Long> 
     List<SearchVersion> searchableVersions(@Param("user") User user, @Param("admin") boolean admin,
                              @Param("scopes") List<Integer> scopes);
 
+    @Query("""
+            SELECT d FROM DocumentEntity d WHERE d.docId IN :ids AND d.deletedAt IS NULL
+            AND (LOCATE(:term, LOWER(d.title)) > 0 OR LOCATE(:term, LOWER(d.originalContent)) > 0)
+            ORDER BY CASE WHEN LOCATE(:term, LOWER(d.title)) > 0 THEN 0 ELSE 1 END, d.docId DESC
+            """)
+    List<DocumentEntity> matchKnowledgeTerm(@Param("ids") List<Long> ids, @Param("term") String term,
+                                            Pageable pageable);
+
     Page<DocumentEntity> findByOwnerAndDeletedAtIsNull(User owner, Pageable pageable);
 
     List<DocumentEntity> findByOwnerAndDeletedAtIsNull(User owner);

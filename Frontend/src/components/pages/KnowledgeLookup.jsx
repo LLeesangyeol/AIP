@@ -68,12 +68,12 @@ export default function KnowledgeLookup({ busy, onSave }) {
       </div>
       <aside>
         <h3>참고 자료</h3>
-        {result.sourceStatus === 'disabled' && <p>내부 자료 검색이 꺼져 있습니다.</p>}
-        {result.sourceStatus === 'unavailable' && <p>내부 자료 검색에 연결하지 못했습니다.</p>}
-        {result.sourceStatus === 'ready' && !result.sources?.length && <p>검색된 자료가 없습니다.</p>}
+        {result.sourceStatus === 'disabled' && <p>의미 검색이 꺼져 있어 제목·본문 검색으로 확인했습니다.</p>}
+        {result.sourceStatus === 'unavailable' && <p>의미 검색에 연결하지 못해 제목·본문 검색으로 확인했습니다.</p>}
+        {result.sources && !result.sources.length && <p>검색된 자료가 없습니다.</p>}
         {result.sources?.map(source => <details key={source.docId}>
           <summary><FiFileText aria-hidden="true" /> {source.title} · #{source.docId}</summary>
-          <p>{source.excerpt}</p>
+          <p>{source.excerpt || '제목이 일치합니다. 검색 가능한 본문이 없습니다.'}</p>
         </details>)}
       </aside>
     </div>}

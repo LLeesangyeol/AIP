@@ -48,4 +48,16 @@ class KnowledgeRepositoryTest {
                 .extracting(DocumentRepository.SearchVersion::getDocId)
                 .containsExactlyInAnyOrder(mine.getDocId(), shared.getDocId(), privateDoc.getDocId());
     }
+    @Test
+    void keywordMatchesUnindexedTitleAndRespectsReadableIds() {
+        var owner = user("owner");
+        var visible = document(owner, null);
+        visible.setTitle("전산실 정기점검 결과");
+        var excluded = document(owner, null);
+        excluded.setTitle("전산실 비공개 기록");
+        db.flush();
+        assertThat(documents.matchKnowledgeTerm(List.of(visible.getDocId()), "전산실",
+                org.springframework.data.domain.PageRequest.of(0, 5)))
+                .extracting(DocumentEntity::getDocId).containsExactly(visible.getDocId());
+    }
 }

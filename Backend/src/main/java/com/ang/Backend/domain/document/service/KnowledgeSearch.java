@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.PageRequest;
+import java.util.regex.Pattern;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
@@ -16,6 +18,10 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class KnowledgeSearch {
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]{2,}");
+    private static final Set<String> REQUEST_WORDS = Set.of("지난", "이번", "관련", "자료", "문서", "찾아", "검색",
+            "작성", "초안", "요약", "찾아줘", "보여줘", "알려줘", "작성해", "있어", "있나요", "주세요");
+
     private final ObjectProvider<KnowledgeIndex> index;
     private final DocumentRepository documents;
     private final UserRoleRepository roles;
@@ -48,6 +54,31 @@ public class KnowledgeSearch {
         if (allowed.isEmpty()) return List.of();
         var points = index.getObject().search(query, List.copyOf(allowed));
         return transactions.execute(status -> resolve(user, points));
+    }
+
+    public List<Hit> keywordSearch(User user, String query) {
+        return transactions.execute(status -> {
+            var versions = readableVersions(user);
+            if (versions.isEmpty()) return List.of();
+            var ids = versions.stream().map(version -> Long.parseLong(version.substring(0, version.indexOf('/')))).toList();
+            var terms = WORD.matcher(query.toLowerCase(Locale.ROOT)).results().map(match -> match.group())
+                    .map(word -> word.replaceFirst("(?<=[가-힣]{2})(에서|으로|을|를|은|는|이|가|의)$", ""))
+                    .filter(word -> !REQUEST_WORDS.contains(word)).distinct()
+                    .sorted(Comparator.comparingInt(String::length).reversed()).limit(5).toList();
+            var hits = new LinkedHashMap<Long, Hit>();
+            for (String term : terms) {
+                for (var doc : documents.matchKnowledgeTerm(ids, term, PageRequest.of(0, 5))) {
+                    if (!versions.contains(KnowledgeIndex.revision(doc))) continue;
+                    String body = Objects.toString(doc.getOriginalContent(), "");
+                    int match = body.toLowerCase(Locale.ROOT).indexOf(term);
+                    int start = Math.min(body.length(), Math.max(0, match - 60));
+                    String excerpt = body.substring(start, Math.min(body.length(), start + 640));
+                    hits.putIfAbsent(doc.getDocId(), new Hit(doc.getDocId(), Objects.toString(doc.getTitle(), ""), excerpt));
+                    if (hits.size() == 5) return List.copyOf(hits.values());
+                }
+            }
+            return List.copyOf(hits.values());
+        });
     }
 
     private List<Hit> resolve(User user, JsonNode points) {
