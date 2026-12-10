@@ -1,3 +1,4 @@
+import logging
 import json
 import os
 import shutil
@@ -65,8 +66,9 @@ def chat(req: ChatRequest):
     model = os.getenv("OLLAMA_MODEL", "ang-ai:latest")
     base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 
+    started = time.monotonic()
     try:
-        client = ollama.Client(host=base_url)
+        client = ollama.Client(host=base_url, timeout=150.0)
         response = client.chat(
             model=model,
             messages=[
@@ -78,12 +80,17 @@ def chat(req: ChatRequest):
             think=False,
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Ollama request failed: {exc}") from exc
+        raise HTTPException(status_code=502, detail="로컬 AI 모델 호출에 실패했습니다. Ollama 연결 및 모델 상태를 확인하세요.") from exc
 
     reply = _extract_ollama_reply(response)
     if not reply.strip():
         raise HTTPException(status_code=502, detail="Ollama returned an empty reply")
 
+    logging.getLogger("uvicorn.error").info(
+        "ollama model=%s elapsed_ms=%d load_ns=%s prompt_tokens=%s output_tokens=%s",
+        model, (time.monotonic() - started) * 1000, getattr(response, "load_duration", None),
+        getattr(response, "prompt_eval_count", None), getattr(response, "eval_count", None),
+    )
     return {"reply": reply}
 
 
@@ -248,6 +255,8 @@ def _save_with_hwp(input_path: Path, output_path: Path, output_format: str, befo
             _save_with_hwp_once(input_path, output_path, output_format, before_save)
             return
         except HTTPException as exc:
+            if getattr(exc.__cause__, "hresult", None) == -2146959355:
+                raise
             last_error = exc
         except Exception as exc:
             last_error = exc
@@ -276,6 +285,8 @@ def _save_new_with_hwp(output_path: Path, output_format: str, before_save=None) 
             _save_new_with_hwp_once(output_path, output_format, before_save)
             return
         except HTTPException as exc:
+            if getattr(exc.__cause__, "hresult", None) == -2146959355:
+                raise
             last_error = exc
         except Exception as exc:
             last_error = exc
@@ -315,7 +326,7 @@ def _save_with_hwp_once(input_path: Path, output_path: Path, output_format: str,
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"HWP automation failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="한컴 COM 서버를 시작할 수 없습니다. 브리지 실행 계정의 Windows 세션에서 한글 실행 상태를 확인하세요." if getattr(exc, "hresult", None) == -2146959355 else "한글 문서 자동화에 실패했습니다.") from exc
     finally:
         if hwp is not None:
             try:
@@ -350,7 +361,7 @@ def _save_new_with_hwp_once(output_path: Path, output_format: str, before_save=N
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"HWP automation failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="한컴 COM 서버를 시작할 수 없습니다. 브리지 실행 계정의 Windows 세션에서 한글 실행 상태를 확인하세요." if getattr(exc, "hresult", None) == -2146959355 else "한글 문서 자동화에 실패했습니다.") from exc
     finally:
         if hwp is not None:
             try:

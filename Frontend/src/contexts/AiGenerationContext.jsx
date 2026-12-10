@@ -34,7 +34,7 @@ export function AiGenerationProvider({ children }) {
     notifyMascot('문서 초안을 열심히 쓰는 중이에요. 다른 일을 보고 오셔도 계속 만들고 있을게요.', 'run')
 
     try {
-      const response = await api.post('/documents/ai-generate', payload)
+      const response = await api.post('/documents/ai-generate', payload, { timeout: 250000 })
       const resData = response.data
 
       if (!resData?.success) {

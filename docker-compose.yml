@@ -1,5 +1,14 @@
 services:
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    profiles: [rag]
+    restart: unless-stopped
+    volumes:
+      - rag_vectors:/qdrant/storage
+    networks: [rag_private]
+
   backend:
+    networks: [default, rag_private]
     build:
       context: ./Backend
       dockerfile: Dockerfile
@@ -12,6 +21,8 @@ services:
 
 
     environment:
+      RAG_ENABLED: ${RAG_ENABLED:-false}
+      RAG_EMBED_URL: ${RAG_EMBED_URL:-http://host.docker.internal:11434}
       DB_URL: ${DB_URL:?DB_URL is required}
       DB_USERNAME: ${DB_USERNAME:?DB_USERNAME is required}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
@@ -54,3 +65,10 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-ang-ai:latest}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434}
       # OLLAMA_HOST: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+
+networks:
+  rag_private:
+    internal: true
+
+volumes:
+  rag_vectors:

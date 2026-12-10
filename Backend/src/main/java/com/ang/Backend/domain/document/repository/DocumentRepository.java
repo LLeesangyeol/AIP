@@ -12,6 +12,20 @@ import java.util.List;
 
 public interface DocumentRepository extends JpaRepository<DocumentEntity, Long> {
 
+    java.util.Optional<SearchVersion> findFirstByDocIdGreaterThanAndDeletedAtIsNullOrderByDocIdAsc(Long cursor);
+
+    interface SearchVersion {
+        Long getDocId();
+        java.time.LocalDateTime getUpdatedAt();
+    }
+
+    List<SearchVersion> findByDocIdInAndDeletedAtIsNull(java.util.Collection<Long> ids);
+
+    @Query("SELECT d.docId AS docId, d.updatedAt AS updatedAt FROM DocumentEntity d LEFT JOIN d.scope s LEFT JOIN d.owner o " +
+            "WHERE d.deletedAt IS NULL AND (:admin = true OR o = :user OR s.scopeId IN :scopes)")
+    List<SearchVersion> searchableVersions(@Param("user") User user, @Param("admin") boolean admin,
+                             @Param("scopes") List<Integer> scopes);
+
     Page<DocumentEntity> findByOwnerAndDeletedAtIsNull(User owner, Pageable pageable);
 
     List<DocumentEntity> findByOwnerAndDeletedAtIsNull(User owner);

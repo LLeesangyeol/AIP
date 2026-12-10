@@ -1,3 +1,4 @@
+import KnowledgeLookup from './KnowledgeLookup'
 import AdministrativeDraft from './AdministrativeDraft'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import '../../style/document.css'
@@ -960,6 +961,9 @@ export default function DocumentWriter() {
               </section>
             )}
 
+            <KnowledgeLookup attachedDocs={attachedDocs} onAttach={hit =>
+              setAttachedDocs(previous => previous.some(doc => doc.docId === hit.docId)
+                ? previous : [...previous, { docId: hit.docId, title: hit.title }])} />
             <AdministrativeDraft source={selectedDoc} busy={aiLoading} onSave={startGeneration} />
             <textarea
               value={prompt}

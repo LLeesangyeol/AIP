@@ -541,7 +541,6 @@ public class DocumentService {
                 : "";
         AiTextEditPlan plan = parseAiTextEditPlan(answer);
         log.info("AI DOCX edit plan finished: sourceDocId={}, replacements={}", source.docId(), plan.replacements().size());
-        log.info("AI DOCX replacements: {}", plan.replacements());
 
         try {
             byte[] editedBytes = applyDocxReplacements(originalBytes, plan.replacements());

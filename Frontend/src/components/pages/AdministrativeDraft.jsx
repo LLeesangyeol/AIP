@@ -1,3 +1,4 @@
+import { reviewDraft, applyDraftEdits } from '../../utils/reviewDraft'
 import { searchApprovals } from '../../api/approvalApi'
 import { getSchedules } from '../../api/scheduleApi'
 import { useState } from 'react'
@@ -39,6 +40,8 @@ export default function AdministrativeDraft({ source, busy, onSave }) {
     : kind === '업무 결과보고' ? ['보고 대상', '업무 기간', '추진 내용', '결과', '후속 조치']
     : kind === '지원 신청서' ? ['신청 부서', '신청 대상', '신청 사유', '요청 기한', '연락처']
     : ['인계자', '인수자', '진행 업무', '미결 사항', '다음 마감', '결정 사유', '관련 문서']
+  const issues = body ? reviewDraft(body, fields) : []
+  const fixes = issues.filter(issue => issue.edit)
   const reusePrevious = () => {
     const previous = {}
     for (const line of (source?.originalContent || '').split('\n')) {
@@ -90,7 +93,19 @@ export default function AdministrativeDraft({ source, busy, onSave }) {
     }} /></label>)}
     <button type="button" onClick={build}>검토 문안 만들기</button>
     {body && <><label>최종 문안<textarea value={body} onChange={e => setBody(e.target.value)} /></label>
-      <button type="button" disabled={busy || !body.trim()} onClick={save}>검토한 문안 HWP로 저장</button></>}
+      <section aria-label="문안 검토 결과">
+        <strong>양식·날짜·원 단위 합계 검토</strong>
+        {issues.length === 0 && <p>검토 규칙에 해당하는 오류가 없습니다.</p>}
+        {issues.map((issue, i) => <p key={i}>{issue.level} · {issue.line && issue.line + '행 · '}{issue.message}
+          {issue.edit && <button type="button" onClick={() => setBody(applyDraftEdits(body, [issue]))}>
+            {issue.edit.before} → {issue.edit.after} 적용
+          </button>}
+        </p>)}
+        {fixes.length > 1 && <button type="button" onClick={() => {
+          if (window.confirm('표시된 합계 수정 ' + fixes.length + '건을 적용할까요?')) setBody(applyDraftEdits(body, fixes))
+        }}>합계 수정 전체 적용</button>}
+      </section>
+      <button type="button" disabled={busy || !body.trim() || issues.some(issue => issue.level === '필수')} onClick={save}>검토한 문안 HWP로 저장</button></>}
     {error && <p role="alert">{error}</p>}
   </details>
 }

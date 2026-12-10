@@ -1,3 +1,4 @@
+import MorningBriefing from './MorningBriefing'
 import '../../style/home.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import HomeCalendar from './HomeCalendar'
@@ -781,6 +782,7 @@ export default function Home({ currentSubPage, onSubPageChange }) {
           <ReserveList onSubPageChange={onSubPageChange} />
         ) : (
           <div className="home-page">
+            <MorningBriefing onNavigate={onSubPageChange} />
             <section className="home-panel home-calendar-panel">
               <HomeCalendar onNavigateToCalendar={() => onSubPageChange?.('calendar')} />
             </section>

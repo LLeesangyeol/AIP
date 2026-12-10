@@ -200,6 +200,8 @@ def _save_with_hwp(input_path: Path, output_path: Path, output_format: str, befo
             _save_with_hwp_once(input_path, output_path, output_format, before_save)
             return
         except HTTPException as exc:
+            if getattr(exc.__cause__, "hresult", None) == -2146959355:
+                raise
             last_error = exc
         except Exception as exc:
             last_error = exc
@@ -230,6 +232,8 @@ def _save_new_with_hwp(output_path: Path, output_format: str, before_save=None) 
             _save_new_with_hwp_once(output_path, output_format, before_save)
             return
         except HTTPException as exc:
+            if getattr(exc.__cause__, "hresult", None) == -2146959355:
+                raise
             last_error = exc
         except Exception as exc:
             last_error = exc
@@ -269,7 +273,7 @@ def _save_with_hwp_once(input_path: Path, output_path: Path, output_format: str,
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"HWP automation failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="한컴 COM 서버를 시작할 수 없습니다. 브리지 실행 계정의 Windows 세션에서 한글 실행 상태를 확인하세요." if getattr(exc, "hresult", None) == -2146959355 else "한글 문서 자동화에 실패했습니다.") from exc
     finally:
         if hwp is not None:
             try:
@@ -304,7 +308,7 @@ def _save_new_with_hwp_once(output_path: Path, output_format: str, before_save=N
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"HWP automation failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="한컴 COM 서버를 시작할 수 없습니다. 브리지 실행 계정의 Windows 세션에서 한글 실행 상태를 확인하세요." if getattr(exc, "hresult", None) == -2146959355 else "한글 문서 자동화에 실패했습니다.") from exc
     finally:
         if hwp is not None:
             try:
@@ -324,6 +328,8 @@ def _save_with_word_pdf(input_path: Path, output_path: Path) -> None:
             _save_with_word_pdf_once(input_path, output_path)
             return
         except HTTPException as exc:
+            if getattr(exc.__cause__, "hresult", None) == -2146959355:
+                raise
             last_error = exc
         except Exception as exc:
             last_error = exc
