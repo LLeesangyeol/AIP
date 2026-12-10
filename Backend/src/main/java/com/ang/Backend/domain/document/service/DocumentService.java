@@ -116,6 +116,7 @@ public class DocumentService {
     public void syncDocumentsFromFiles() {
         // fileItem 중 문서(Document)와 연결되지 않은 파일들을 찾아서 문서로 변환
         List<FileItem> allFiles = fileItemRepository.findAll();
+        hidePreviouslySyncedPreviewDocuments();
         for (FileItem file : allFiles) {
             if (file.getOriginalFileName() != null
                     && file.getOriginalFileName().toLowerCase().endsWith(".pdf")
@@ -139,6 +140,21 @@ public class DocumentService {
                 }
             }
         }
+    }
+
+    private void hidePreviouslySyncedPreviewDocuments() {
+        LocalDateTime archivedAt = LocalDateTime.now();
+        List<DocumentEntity> syncedPreviews = documentRepository.findAllByDeletedAtIsNull().stream()
+                .filter(doc -> doc.getFile() != null && isGeneratedPreviewFile(doc.getFile()))
+                .filter(doc -> doc.getOriginalContent() != null
+                        && doc.getOriginalContent().startsWith("Extracted content from PDF: "))
+                .toList();
+        if (syncedPreviews.isEmpty()) {
+            return;
+        }
+        syncedPreviews.forEach(doc -> doc.setDeletedAt(archivedAt));
+        documentRepository.saveAll(syncedPreviews);
+        log.info("[DocumentService] 자동 동기화된 미리보기 PDF {}건을 일반 문서 목록에서 숨겼습니다.", syncedPreviews.size());
     }
 
     private boolean isGeneratedPreviewFile(FileItem file) {
