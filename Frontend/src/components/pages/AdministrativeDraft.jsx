@@ -1,3 +1,4 @@
+import { getMyDocuments, getDepartmentDocuments } from '../../api/documentApi'
 import { reviewDraft, applyDraftEdits } from '../../utils/reviewDraft'
 import { searchApprovals } from '../../api/approvalApi'
 import { getSchedules } from '../../api/scheduleApi'
@@ -19,18 +20,23 @@ export default function AdministrativeDraft({ source, busy, onSave }) {
     setLoadingRecords(true)
     setRecords([])
     try {
-      const [approval, schedule] = await Promise.all([
+      const results = await Promise.allSettled([
         searchApprovals({ keyword: term, size: 30 }), getSchedules({}),
+        getMyDocuments({ keyword: term, size: 30 }), getDepartmentDocuments({ keyword: term, size: 30 }),
       ])
+      const [approval, schedule, personal, department] = results.map(result => result.value?.data?.data)
+      const missing = ['전자결재', '일정', '내 문서', '부서 문서'].filter((_, i) => results[i].status === 'rejected')
       const rows = [
-        ...(approval.data.data?.content || []).map(row => '결재 · ' + row.title + ' · ' + row.status),
-        ...(schedule.data.data || []).filter(row => row.title?.includes(term))
+        ...[...(personal?.content || []), ...(department?.content || [])]
+          .map(row => '문서 #' + row.docId + ' · ' + row.title),
+        ...(approval?.content || []).map(row => '결재 · ' + row.title + ' · ' + row.status),
+        ...(schedule || []).filter(row => row.title?.includes(term))
           .map(row => '일정 · ' + row.title + ' · ' + row.startDate),
       ]
       setRecords([...new Set(rows)])
-      setSearchMessage(rows.length ? '' : '해당 결재·일정이 없습니다.')
+      setSearchMessage(missing.length ? '조회 실패 · ' + missing.join(', ') : rows.length ? '' : '일치하는 문서·결재·일정이 없습니다.')
     } catch {
-      setSearchMessage('결재·일정을 불러오지 못했습니다.')
+      setSearchMessage('업무 기록을 불러오지 못했습니다.')
     } finally {
       setLoadingRecords(false)
     }
@@ -67,14 +73,14 @@ export default function AdministrativeDraft({ source, busy, onSave }) {
   }
   const save = async () => {
     try {
-      await onSave({ mode: 'reviewed-draft', outputFormat: 'hwp', prompt: body, attachedDocIds: [] })
+      await onSave({ mode: 'reviewed-draft', outputFormat: 'docx', prompt: body, attachedDocIds: [] })
       setError('')
     } catch (err) {
-      setError(err.response?.data?.message || 'HWP 저장에 실패했습니다.')
+      setError(err.response?.data?.message || 'Word 문서 저장에 실패했습니다.')
     }
   }
   return <details className="administrative-draft"><summary>반복 업무 문서 작성</summary>
-    <label>관련 결재·일정 검색<input value={keyword} disabled={loadingRecords} onChange={e => setKeyword(e.target.value)} /></label>
+    <label>관련 문서·결재·일정 검색<input value={keyword} disabled={loadingRecords} onChange={e => setKeyword(e.target.value)} /></label>
     <button type="button" disabled={loadingRecords || !keyword.trim()} onClick={searchRecords}>업무 기록 찾기</button>
     {searchMessage && <p role="status">{searchMessage}</p>}
     {[...new Set([...references, ...records])].map(record => <label key={record}>
@@ -105,7 +111,7 @@ export default function AdministrativeDraft({ source, busy, onSave }) {
           if (window.confirm('표시된 합계 수정 ' + fixes.length + '건을 적용할까요?')) setBody(applyDraftEdits(body, fixes))
         }}>합계 수정 전체 적용</button>}
       </section>
-      <button type="button" disabled={busy || !body.trim() || issues.some(issue => issue.level === '필수')} onClick={save}>검토한 문안 HWP로 저장</button></>}
+      <button type="button" disabled={busy || !body.trim() || issues.some(issue => issue.level === '필수')} onClick={save}>검토한 문안 Word(.docx)로 저장</button></>}
     {error && <p role="alert">{error}</p>}
   </details>
 }

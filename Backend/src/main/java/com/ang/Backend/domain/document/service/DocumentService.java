@@ -277,10 +277,19 @@ public class DocumentService {
         AiOutputFormat format = AiOutputFormat.from(outputFormat);
         validateAiSources(user, sourceDocId, attachedDocIds);
         if ("reviewed-draft".equals(mode)) {
-            if (format != AiOutputFormat.HWP || prompt.length() > 32000) {
+            if ((format != AiOutputFormat.DOCX && format != AiOutputFormat.HWP) || prompt.length() > 32000) {
                 throw new CustomException(ErrorCode.INVALID_INPUT, "검토본의 형식 또는 길이를 확인하세요.");
             }
             String title = safeDocumentTitle(prompt.lines().findFirst().orElse("행정 문서"));
+            if (format == AiOutputFormat.DOCX) {
+                try {
+                    var file = new AiGeneratedFile(safeDocumentFileName(title) + ".docx", format.contentType,
+                            createReviewedDocxBytes(prompt));
+                    return saveAiDocument(title, prompt, "담당자가 검토한 문안", user, file);
+                } catch (IOException ex) {
+                    throw new IllegalStateException("검토한 Word 문서를 생성하지 못했습니다.", ex);
+                }
+            }
             return saveAiDocument(title, prompt, "담당자가 검토한 문안", user, format);
         }
         boolean editMode = "edit".equalsIgnoreCase(mode);
@@ -1051,7 +1060,10 @@ public class DocumentService {
     }
 
     private DocumentDto.Response saveAiDocument(String aiTitle, String answer, String aiSummary, User user, AiOutputFormat format) {
-        AiGeneratedFile generatedFile = createAiGeneratedFile(aiTitle, answer, format);
+        return saveAiDocument(aiTitle, answer, aiSummary, user, createAiGeneratedFile(aiTitle, answer, format));
+    }
+
+    private DocumentDto.Response saveAiDocument(String aiTitle, String answer, String aiSummary, User user, AiGeneratedFile generatedFile) {
 
         return transactionTemplate.execute(status -> {
             // Reload user to ensure it's managed in the current transaction
@@ -1620,6 +1632,24 @@ public class DocumentService {
         } finally {
             deleteQuietly(htmlFile);
             deleteDirectoryQuietly(tempDir);
+        }
+    }
+
+    static byte[] createReviewedDocxBytes(String content) throws IOException {
+        try (var doc = new XWPFDocument(); var output = new ByteArrayOutputStream()) {
+            boolean title = true;
+            for (String line : content.split("\\R", -1)) {
+                var paragraph = doc.createParagraph();
+                paragraph.setSpacingAfter(title ? 180 : 70);
+                var run = paragraph.createRun();
+                run.setFontFamily("Malgun Gothic");
+                run.setFontSize(title ? 18 : 11);
+                run.setBold(title);
+                run.setText(line);
+                title = false;
+            }
+            doc.write(output);
+            return output.toByteArray();
         }
     }
 
