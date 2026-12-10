@@ -10,9 +10,11 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
+    List<Schedule> findByScopeAndDescriptionStartingWith(com.ang.Backend.domain.scope.entity.Scope scope, String descriptionPrefix);
+
     List<Schedule> findByOwnerOrderByStartDateAscStartTimeAsc(User owner);
 
-    @Query("SELECT s FROM Schedule s WHERE (s.owner = :owner OR (s.scope.scopeId = :scopeId AND s.type = 'DEPARTMENT')) " +
+    @Query("SELECT s FROM Schedule s LEFT JOIN s.scope scope WHERE (s.owner = :owner OR ((scope.scopeId = :scopeId OR scope.scopeCode = 'COMPANY01') AND s.type = 'DEPARTMENT')) " +
            "AND s.startDate <= :endDate AND s.endDate >= :startDate " +
            "ORDER BY s.startDate ASC, s.startTime ASC")
     List<Schedule> findByOwnerOrScopeAndDateRangeOverlap(

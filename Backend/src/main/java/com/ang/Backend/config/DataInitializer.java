@@ -32,6 +32,7 @@ public class DataInitializer {
     private final UserMembershipRepository userMembershipRepository;
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AcademicScheduleInitializer academicSchedules;
 
     @Bean
     public CommandLineRunner initData() {
@@ -40,6 +41,7 @@ public class DataInitializer {
             initRoles();
             initScopes();
             initUsers();
+            academicSchedules.load();
         };
     }
 
