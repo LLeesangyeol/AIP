@@ -239,6 +239,14 @@ public class DocumentService {
         }
 
         AiOutputFormat format = AiOutputFormat.from(outputFormat);
+        validateAiSources(user, sourceDocId, attachedDocIds);
+        if ("reviewed-draft".equals(mode)) {
+            if (format != AiOutputFormat.HWP || prompt.length() > 32000) {
+                throw new IllegalArgumentException("검토본의 형식 또는 길이를 확인하세요.");
+            }
+            String title = safeDocumentTitle(prompt.lines().findFirst().orElse("행정 문서"));
+            return saveAiDocument(title, prompt, "담당자가 검토한 문안", user, format);
+        }
         boolean editMode = "edit".equalsIgnoreCase(mode);
         if (editMode) {
             if (format == AiOutputFormat.HWP) {
@@ -276,9 +284,35 @@ public class DocumentService {
         }
 
         String aiTitle = makeAiTitle(answer);
-        String aiSummary = createAiGenerationSummary(prompt, aiTitle, answer, format);
+        String aiSummary = buildFallbackSummary(aiTitle, format);
 
         return saveAiDocument(aiTitle, answer, aiSummary, user, format);
+    }
+
+    private void validateAiSources(User user, Long sourceId, List<Long> attachments) {
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        if (sourceId != null) ids.add(sourceId);
+        if (attachments != null) ids.addAll(attachments);
+        if (ids.isEmpty()) return;
+        transactionTemplate.executeWithoutResult(status -> {
+            boolean admin = userRoleRepository.findByUserOrderByRoleLevelDesc(user).stream()
+                    .anyMatch(role -> role.getRole().getRoleLevel() >= 100);
+            List<Scope> memberships = userMembershipRepository.findByUser(user).stream()
+                    .map(UserMembership::getScope).toList();
+            for (Long id : ids) {
+                DocumentEntity doc = id == null ? null : documentRepository.findById(id).orElse(null);
+                if (doc == null || doc.getDeletedAt() != null || !(admin
+                        || doc.getOwner() != null && doc.getOwner().getUserId().equals(user.getUserId())
+                        || doc.getScope() != null && memberships.stream().anyMatch(scope -> {
+                            Scope department = scopeService.getLevel2Ancestor(scope);
+                            Scope target = scopeService.getLevel2Ancestor(doc.getScope());
+                            return scopeService.isSameOrParent(scope, doc.getScope())
+                                    || department != null && target != null && department.getScopeId().equals(target.getScopeId());
+                        }))) {
+                    throw new CustomException(ErrorCode.ACCESS_DENIED, "참조 문서를 열람할 수 없습니다.");
+                }
+            }
+        });
     }
 
     private String callAiChat(String message) {
@@ -361,7 +395,7 @@ public class DocumentService {
         }
 
         String aiTitle = makeAiTitle(answer);
-        String aiSummary = createAiGenerationSummary(prompt, aiTitle, answer, format);
+        String aiSummary = buildFallbackSummary(aiTitle, format);
         return saveAiDocument(aiTitle, answer, aiSummary, user, format);
     }
 
@@ -916,38 +950,6 @@ public class DocumentService {
                 사용자 요청:
                 %s
                 """.formatted(format.extension.toUpperCase(), formatInstruction, prompt);
-    }
-
-    private String createAiGenerationSummary(String prompt, String aiTitle, String answer, AiOutputFormat format) {
-        String content = cleanParsedContent(answer);
-        if (content.length() > 8000) {
-            content = content.substring(0, 8000);
-        }
-
-        String summaryPrompt = """
-                아래 AI 생성 문서의 생성 결과를 사용자에게 보여줄 짧은 한국어 요약으로 작성하세요.
-                반드시 3문장 이내로 답하고, 문서 목적·주요 내용·활용 포인트를 포함하세요.
-                제목이나 마크다운 헤딩은 쓰지 마세요.
-
-                생성 요청:
-                %s
-
-                문서 제목: %s
-                문서 형식: %s
-
-                문서 내용:
-                %s
-                """.formatted(prompt, aiTitle, format.extension.toUpperCase(), content);
-
-        try {
-            String summary = cleanParsedContent(callAiChat(summaryPrompt));
-            if (!summary.isBlank()) {
-                return summary.length() > 500 ? summary.substring(0, 500).strip() : summary;
-            }
-        } catch (Exception e) {
-            log.warn("AI generation summary failed, using fallback summary: {}", e.getMessage());
-        }
-        return buildFallbackSummary(aiTitle, format);
     }
 
     private String buildFallbackSummary(String aiTitle, AiOutputFormat format) {

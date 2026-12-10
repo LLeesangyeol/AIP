@@ -255,9 +255,9 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
   return (
     <div className={`floating-mascot ${hasAlert ? 'has-alert' : ''}`} style={mascotPositionStyle}>
       {bubbleOpen && (
-        <div className="mascot-chat-panel" role="dialog" aria-label="ANG 비서">
+        <div className="mascot-chat-panel" role="dialog" aria-label="AIP 비서">
           <div className="mascot-chat-header">
-            <span className="mascot-chat-title">ANG 비서</span>
+            <span className="mascot-chat-title">AIP 비서</span>
             <button type="button" className="mascot-chat-close" onClick={() => setBubbleOpen(false)} aria-label="닫기">
               <FiX size={14} />
             </button>
@@ -318,7 +318,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
         onPointerMove={handleDragMove}
         onPointerUp={handleDragEnd}
         onPointerCancel={handleDragEnd}
-        aria-label="ANG 비서 열기"
+        aria-label="AIP 비서 열기"
       >
         <span className="floating-mascot-alert-dot" />
         <img src={frameConfig.path(frame)} alt="" draggable="false" />

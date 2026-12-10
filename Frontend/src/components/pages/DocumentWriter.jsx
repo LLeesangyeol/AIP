@@ -1,3 +1,4 @@
+import AdministrativeDraft from './AdministrativeDraft'
 import '../../style/document.css'
 import '../../style/AIprompt.css'
 import { useState, useEffect, useRef } from 'react'
@@ -936,6 +937,7 @@ export default function DocumentWriter() {
               </section>
             )}
 
+            <AdministrativeDraft source={selectedDoc} busy={aiLoading} onSave={startGeneration} />
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}

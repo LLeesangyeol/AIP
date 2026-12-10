@@ -1,4 +1,4 @@
-# 🚀 ANG (Admin Next Generation) 시스템 기술 명세서
+# 🚀 AIP (AI Innovation Platform) 시스템 기술 명세서
 
 이 문서는 시스템의 핵심 비즈니스 로직, 데이터 구조, 그리고 프론트엔드 API 연동을 위한 상세 가이드를 포함합니다.
 

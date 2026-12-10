@@ -1,0 +1,96 @@
+import { searchApprovals } from '../../api/approvalApi'
+import { getSchedules } from '../../api/scheduleApi'
+import { useState } from 'react'
+
+export default function AdministrativeDraft({ source, busy, onSave }) {
+  const [kind, setKind] = useState('전산 점검 안내')
+  const [values, setValues] = useState({})
+  const [body, setBody] = useState('')
+  const [error, setError] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [records, setRecords] = useState([])
+  const [loadingRecords, setLoadingRecords] = useState(false)
+  const [searchMessage, setSearchMessage] = useState('')
+  const [references, setReferences] = useState([])
+  const searchRecords = async () => {
+    const term = keyword.trim()
+    if (!term) return
+    setLoadingRecords(true)
+    setRecords([])
+    try {
+      const [approval, schedule] = await Promise.all([
+        searchApprovals({ keyword: term, size: 30 }), getSchedules({}),
+      ])
+      const rows = [
+        ...(approval.data.data?.content || []).map(row => '결재 · ' + row.title + ' · ' + row.status),
+        ...(schedule.data.data || []).filter(row => row.title?.includes(term))
+          .map(row => '일정 · ' + row.title + ' · ' + row.startDate),
+      ]
+      setRecords([...new Set(rows)])
+      setSearchMessage(rows.length ? '' : '해당 결재·일정이 없습니다.')
+    } catch {
+      setSearchMessage('결재·일정을 불러오지 못했습니다.')
+    } finally {
+      setLoadingRecords(false)
+    }
+  }
+  const fields = kind === '전산 점검 안내'
+    ? ['수신', '점검 일시', '점검 대상', '서비스 영향', '문의처']
+    : kind === '업무 결과보고' ? ['보고 대상', '업무 기간', '추진 내용', '결과', '후속 조치']
+    : kind === '지원 신청서' ? ['신청 부서', '신청 대상', '신청 사유', '요청 기한', '연락처']
+    : ['인계자', '인수자', '진행 업무', '미결 사항', '다음 마감', '결정 사유', '관련 문서']
+  const reusePrevious = () => {
+    const previous = {}
+    for (const line of (source?.originalContent || '').split('\n')) {
+      const field = fields.find(name => line.startsWith(name + '  '))
+      if (field) previous[field] = line.slice(field.length).trim()
+    }
+    if (!Object.keys(previous).length) {
+      setError('같은 양식으로 저장한 지난 회차 문서를 선택하세요.')
+      return
+    }
+    setValues(previous)
+    setBody('')
+    setError('지난 회차 값을 불러왔습니다. 이번 회차의 일정과 내용을 확인하세요.')
+  }
+  const build = () => {
+    const missing = fields.filter(field => !values[field]?.trim())
+    if (missing.length) {
+      setError('입력 필요 · ' + missing.join(', '))
+      return
+    }
+    setBody([kind, '영진전문대학교 IT지원센터', ...fields.map(field => field + '  ' + values[field]), ...references, '끝.'].join('\n'))
+    setError('')
+  }
+  const save = async () => {
+    try {
+      await onSave({ mode: 'reviewed-draft', outputFormat: 'hwp', prompt: body, attachedDocIds: [] })
+      setError('')
+    } catch (err) {
+      setError(err.response?.data?.message || 'HWP 저장에 실패했습니다.')
+    }
+  }
+  return <details className="administrative-draft"><summary>반복 업무 문서 작성</summary>
+    <label>관련 결재·일정 검색<input value={keyword} disabled={loadingRecords} onChange={e => setKeyword(e.target.value)} /></label>
+    <button type="button" disabled={loadingRecords || !keyword.trim()} onClick={searchRecords}>업무 기록 찾기</button>
+    {searchMessage && <p role="status">{searchMessage}</p>}
+    {[...new Set([...references, ...records])].map(record => <label key={record}>
+      <span><input type="checkbox" checked={references.includes(record)} onChange={e => {
+        setReferences(e.target.checked ? [...references, record] : references.filter(value => value !== record))
+        setBody('')
+      }} /> {record}</span>
+    </label>)}
+    <label>문서 종류 <select value={kind} onChange={e => { setKind(e.target.value); setBody(''); setError('') }}>
+      <option>전산 점검 안내</option><option>업무 결과보고</option><option>지원 신청서</option><option>업무 인계·인수 초안</option>
+    </select></label>
+    {source && <details><summary>선택한 참고 문서 · {source.title}</summary><pre>{source.originalContent || '원본 미리보기에서 확인하세요.'}</pre></details>}
+    {source && <button type="button" onClick={reusePrevious}>지난 회차 항목 불러오기</button>}
+    {fields.map(field => <label key={field}>{field}<input value={values[field] || ''} onChange={e => {
+      setValues({ ...values, [field]: e.target.value }); setBody('')
+    }} /></label>)}
+    <button type="button" onClick={build}>검토 문안 만들기</button>
+    {body && <><label>최종 문안<textarea value={body} onChange={e => setBody(e.target.value)} /></label>
+      <button type="button" disabled={busy || !body.trim()} onClick={save}>검토한 문안 HWP로 저장</button></>}
+    {error && <p role="alert">{error}</p>}
+  </details>
+}

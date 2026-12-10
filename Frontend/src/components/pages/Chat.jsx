@@ -1118,7 +1118,7 @@ export default function Chat({
       {windowMode ? (
         <div className="chat-window-titlebar" onMouseDown={startWindowDrag}>
           <div className="chat-window-brand">
-            ANG
+            AIP
           </div>
           <strong>채팅</strong>
           <div className="chat-window-controls">

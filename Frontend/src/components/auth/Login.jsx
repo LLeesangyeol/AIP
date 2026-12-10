@@ -33,7 +33,7 @@ export default function Login() {
     <div className="auth-container">
       {/* 왼쪽 로고 영역 */}
       <div className="auth-brand">
-        <div className="auth-brand-logo">ANG</div>
+        <div className="auth-brand-logo">AIP</div>
         <p className="auth-brand-sub">스마트 업무 포털</p>
       </div>
 

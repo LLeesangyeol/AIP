@@ -6,7 +6,8 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
+from urllib.parse import quote
 from pydantic import BaseModel
 from pydantic import BaseModel
 
@@ -57,6 +58,14 @@ def health():
     }
 
 
+def _download(path: Path, media_type: str, filename: str) -> Response:
+    return Response(
+        content=path.read_bytes(),
+        media_type=media_type,
+        headers={"Content-Disposition": "attachment; filename*=UTF-8''" + quote(filename, safe="")},
+    )
+
+
 @app.post("/hwp/replace")
 async def replace_hwp(
     file: UploadFile = File(...),
@@ -88,7 +97,7 @@ async def replace_hwp(
             raise HTTPException(status_code=500, detail="HWP save completed but output file was not created")
 
         download_name = f"{Path(original_name).stem}-edited.{output_format}"
-        return FileResponse(
+        return _download(
             output_path,
             media_type=CONTENT_TYPES[output_format],
             filename=download_name,
@@ -109,28 +118,7 @@ async def create_hwp(req: CreateHwpRequest):
         if not output_path.exists():
             raise HTTPException(status_code=500, detail="HWP creation completed but output file was not created")
 
-        return FileResponse(
-            output_path,
-            media_type=CONTENT_TYPES["hwp"],
-            filename=f"{_safe_file_stem(title)}.hwp",
-        )
-
-
-@app.post("/hwp/create")
-async def create_hwp(req: CreateHwpRequest):
-    title = (req.title or "ai-document").strip() or "ai-document"
-    content = req.content or ""
-
-    with tempfile.TemporaryDirectory(prefix="ang-hwp-create-") as temp_dir:
-        temp_path = Path(temp_dir)
-        output_path = temp_path / f"{_safe_file_stem(title)}.hwp"
-
-        _create_with_hwp(output_path, title, content)
-
-        if not output_path.exists():
-            raise HTTPException(status_code=500, detail="HWP creation completed but output file was not created")
-
-        return FileResponse(
+        return _download(
             output_path,
             media_type=CONTENT_TYPES["hwp"],
             filename=f"{_safe_file_stem(title)}.hwp",
@@ -152,7 +140,7 @@ async def preview_hwp_pdf(file: UploadFile = File(...)):
             raise HTTPException(status_code=500, detail="HWP preview PDF was not created")
 
         download_name = f"{Path(original_name).stem}-preview.pdf"
-        return FileResponse(
+        return _download(
             output_path,
             media_type=CONTENT_TYPES["pdf"],
             filename=download_name,
@@ -174,7 +162,7 @@ async def preview_docx_pdf(file: UploadFile = File(...)):
             raise HTTPException(status_code=500, detail="DOCX preview PDF was not created")
 
         download_name = f"{Path(original_name).stem}-preview.pdf"
-        return FileResponse(
+        return _download(
             output_path,
             media_type=CONTENT_TYPES["pdf"],
             filename=download_name,
@@ -214,34 +202,6 @@ def _save_with_hwp(input_path: Path, output_path: Path, output_format: str, befo
     for attempt in range(1, HWP_MAX_ATTEMPTS + 1):
         try:
             _save_with_hwp_once(input_path, output_path, output_format, before_save)
-            return
-        except HTTPException as exc:
-            last_error = exc
-        except Exception as exc:
-            last_error = exc
-
-        if output_path.exists():
-            try:
-                output_path.unlink()
-            except Exception:
-                pass
-
-        if attempt < HWP_MAX_ATTEMPTS:
-            time.sleep(HWP_RETRY_DELAY_SECONDS)
-
-    if isinstance(last_error, HTTPException):
-        raise last_error
-    raise HTTPException(status_code=500, detail=f"HWP automation failed after {HWP_MAX_ATTEMPTS} attempts: {last_error}") from last_error
-
-
-def _save_new_with_hwp(output_path: Path, output_format: str, before_save=None) -> None:
-    if pythoncom is None or win32com is None:
-        raise HTTPException(status_code=500, detail="pywin32 is required on a Windows host")
-
-    last_error = None
-    for attempt in range(1, HWP_MAX_ATTEMPTS + 1):
-        try:
-            _save_new_with_hwp_once(output_path, output_format, before_save)
             return
         except HTTPException as exc:
             last_error = exc
@@ -452,23 +412,6 @@ def _all_replace(hwp, find_text: str, replace_text: str) -> None:
     hwp.HAction.Execute("AllReplace", params.HSet)
 
 
-def _plain_hwp_content(title: str, content: str) -> str:
-    cleaned_title = (title or "").strip()
-    cleaned_content = (content or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    lines = []
-    if cleaned_title:
-        lines.append(cleaned_title)
-        lines.append("")
-    lines.extend(
-        line.replace("#", "").replace("*", "").strip()
-        for line in cleaned_content.split("\n")
-    )
-    return "\r\n".join(lines).strip() + "\r\n"
-
-
-def _safe_file_stem(value: str) -> str:
-    stem = "".join("_" if ch in '\\/:*?"<>|' else ch for ch in (value or "ai-document")).strip()
-    return stem[:60] or "ai-document"
 
 
 def _plain_hwp_content(title: str, content: str) -> str:
