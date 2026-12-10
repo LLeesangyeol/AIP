@@ -1,4 +1,3 @@
-import AdministrativeDraft from './AdministrativeDraft'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import '../../style/document.css'
 import '../../style/AIprompt.css'
@@ -960,7 +959,6 @@ export default function DocumentWriter() {
               </section>
             )}
 
-            <AdministrativeDraft source={selectedDoc} busy={aiLoading} onSave={startGeneration} />
             <textarea
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
