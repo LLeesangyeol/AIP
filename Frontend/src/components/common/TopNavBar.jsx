@@ -1,6 +1,6 @@
 import '../../style/navigation.css'
 import { useEffect, useRef, useState } from 'react'
-import { FiFileText, FiCheckCircle, FiCalendar, FiFolder, FiMail, FiMessageCircle, FiUsers, FiBell, FiShield, FiX, FiCheck } from 'react-icons/fi'
+import { FiZap, FiClipboard, FiFileText, FiCheckCircle, FiCalendar, FiFolder, FiMail, FiMessageCircle, FiUsers, FiBell, FiShield, FiX, FiCheck } from 'react-icons/fi'
 import { getUserProfileImage } from '../../api/userApi'
 import { session } from '../../utils/storageUtils'
 
@@ -88,6 +88,8 @@ export default function TopNavBar({
 
   const menuItems = [
     { id: 'document', label: '문서작성', icon: FiFileText },
+    { id: 'assistant', label: '문서 도우미', icon: FiZap },
+    { id: 'handover', label: '업무 인수인계', icon: FiClipboard },
     { id: 'esignature', label: '전자결재', icon: FiCheckCircle },
     { id: 'calendar', label: '캘린더', icon: FiCalendar },
     { id: 'file', label: '파일함', icon: FiFolder },

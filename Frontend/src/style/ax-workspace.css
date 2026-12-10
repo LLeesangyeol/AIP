@@ -33,3 +33,15 @@
 .ax-briefing-focus ul { margin: 0; padding-left: 20px; }
 .ax-retry { background: transparent; border: 0; color: #075c73; padding: 10px 0 0; cursor: pointer; }
 @container (max-width: 500px) { .ax-results { grid-template-columns: 1fr; } }
+
+.ax-page { width: min(100%, 1080px); box-sizing: border-box; padding: clamp(12px, 3vw, 28px); margin-inline: auto; }
+.ax-handover-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.ax-handover-form label, .ax-handover-draft label { display: grid; gap: 6px; font-weight: 600; }
+.ax-handover-form label:first-child { flex: 1 1 220px; }
+.ax-handover-form input, .ax-handover-draft textarea { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #a6c3ce; border-radius: 9px; background: white; color: inherit; font: inherit; }
+.ax-handover-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin: 16px 0; }
+.ax-handover-grid section { border: 1px solid #d9e5ee; padding: 14px; background: white; border-radius: 12px; }
+.ax-handover-grid header { display: flex; align-items: center; gap: 7px; }
+.ax-handover-grid strong { display: block; margin: 8px 0; font-size: 1.35rem; }
+.ax-handover-grid ul { max-height: 190px; overflow: auto; padding-left: 20px; overflow-wrap: anywhere; }
+.ax-handover-draft textarea { resize: vertical; font-weight: 400; margin-bottom: 12px; }

@@ -6,6 +6,8 @@ import { showAlert } from '../../utils/alertUtils'
 import { getNotifications, markNotificationAsRead, markAllNotificationsAsRead } from '../../api/notificationApi'
 import TopNavBar from './TopNavBar'
 import Home from '../pages/Home'
+import Handover from '../pages/Handover'
+import DocumentAssistant from '../pages/DocumentAssistant'
 import DocumentWriter from '../pages/DocumentWriter'
 import ESignature from '../pages/ESignature'
 import Calendar from '../pages/Calendar'
@@ -21,6 +23,8 @@ import FloatingMascot from './FloatingMascot'
 const PAGE_COMPONENTS = {
   home: Home,
   document: DocumentWriter,
+  assistant: DocumentAssistant,
+  handover: Handover,
   esignature: ESignature,
   calendar: Calendar,
   file: FileStorage,
@@ -44,7 +48,7 @@ const DEFAULT_SUB_PAGES = {
   admin: 'admin-approval',
 }
 
-const TOP_NAV_MENU_IDS = ['home', 'document', 'esignature', 'calendar', 'file', 'board', 'mail', 'chat', 'organization', 'admin']
+const TOP_NAV_MENU_IDS = ['home', 'document', 'assistant', 'handover', 'esignature', 'calendar', 'file', 'board', 'mail', 'chat', 'organization', 'admin']
 const DASHBOARD_PAGE_QUERY_KEY = 'page'
 
 // main-content--fill이 필요한 카테고리 (자체 높이 채움 레이아웃)

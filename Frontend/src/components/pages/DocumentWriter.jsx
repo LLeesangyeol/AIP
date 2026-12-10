@@ -1,4 +1,3 @@
-import KnowledgeLookup from './KnowledgeLookup'
 import AdministrativeDraft from './AdministrativeDraft'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import '../../style/document.css'
@@ -961,7 +960,6 @@ export default function DocumentWriter() {
               </section>
             )}
 
-            <KnowledgeLookup busy={aiLoading} onSave={startGeneration} />
             <AdministrativeDraft source={selectedDoc} busy={aiLoading} onSave={startGeneration} />
             <textarea
               value={prompt}
