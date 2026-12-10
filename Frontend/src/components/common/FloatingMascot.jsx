@@ -4,11 +4,17 @@ import {
   FiCalendar, FiCheck, FiChevronDown, FiFileText, FiFolder,
   FiMail, FiSend, FiX, FiLoader, FiArrowRight
 } from 'react-icons/fi'
+import Waiger from './Waiger'
 import { askAiAssistant } from '../../api/aiAssistantApi'
 
-const WAIGER = '/assets/mascot/waiger.svg'
-const WAIGER_ANIMATED = '/assets/mascot/waiger-animated.svg'
-const MASCOT_STATES = new Set(['idle', 'run', 'celebrate', 'dead'])
+const ALERT_STATE = {
+  idle: 'speaking',
+  run: 'speaking',
+  thinking: 'thinking',
+  celebrate: 'success',
+  dead: 'error',
+  error: 'error',
+}
 
 const TYPE_ICONS = {
   schedule: FiCalendar,
@@ -95,7 +101,6 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
   const dragStateRef = useRef(null)
   const dragMovedRef = useRef(false)
 
-  const animated = animation === 'run' || animation === 'celebrate'
   const mascotPositionStyle = position
     ? { left: position.x, top: position.y, right: 'auto', bottom: 'auto' }
     : undefined
@@ -121,9 +126,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
       setCollapsed(false)
       setBubbleOpen(true)
       setMessages(prev => [...prev, { role: 'bot', content: text }])
-      if (MASCOT_STATES.has(e.detail?.animation)) {
-        setAnimation(e.detail.animation)
-      }
+      setAnimation(ALERT_STATE[e.detail?.animation] || 'speaking')
     }
     window.addEventListener('ang:mascot-alert', onAlert)
     return () => window.removeEventListener('ang:mascot-alert', onAlert)
@@ -135,8 +138,15 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
     }
   }, [messages, bubbleOpen])
 
+  useEffect(() => {
+    if (animation === 'idle' || animation === 'thinking') return
+    const timer = window.setTimeout(() => setAnimation('idle'), 2600)
+    return () => window.clearTimeout(timer)
+  }, [animation])
+
   const handleMascotClick = () => {
     if (dragMovedRef.current) { dragMovedRef.current = false; return }
+    if (!bubbleOpen && animation !== 'thinking') setAnimation('hello')
     setBubbleOpen(o => !o)
     setHasAlert(false)
   }
@@ -144,6 +154,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
   const handleRestoreClick = () => {
     if (dragMovedRef.current) { dragMovedRef.current = false; return }
     setCollapsed(false)
+    if (animation !== 'thinking') setAnimation('hello')
   }
 
   const handleDragStart = (e) => {
@@ -188,11 +199,9 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
         hasMore: data.hasMore,
       }])
 
-      if (data.intent === 'scheduled_send' && !confirm && !data.missingFields?.length) {
-        setAnimation('run')
-        setTimeout(() => setAnimation('idle'), 2500)
-      }
+      setAnimation(confirm ? 'success' : 'speaking')
     } catch (err) {
+      setAnimation('error')
       setMessages(prev => [...prev, {
         role: 'bot',
         content: err.response?.data?.message || '오류가 발생했어요. 다시 시도해 주세요.',
@@ -225,7 +234,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
         onPointerMove={handleDragMove} onPointerUp={handleDragEnd} onPointerCancel={handleDragEnd}
         aria-label="AI 도우미 열기"
       >
-        <img src={WAIGER} alt="" draggable="false" />
+        <Waiger state="sleeping" />
       </button>
     )
   }
@@ -299,10 +308,7 @@ export default function FloatingMascot({ mode = 'default', onSubPageChange }) {
         aria-label="AIP 비서 열기"
       >
         <span className="floating-mascot-alert-dot" />
-        <picture>
-          {animated && <source srcSet={WAIGER_ANIMATED} media="(prefers-reduced-motion: no-preference)" />}
-          <img src={WAIGER} alt="" draggable="false" />
-        </picture>
+        <Waiger state={loading ? 'thinking' : animation} />
       </button>
     </div>
   )

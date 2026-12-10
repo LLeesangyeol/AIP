@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="275 285 375 450" role="img" aria-label="Waiger idle"><style> .wing{transform-box:view-box} .left{transform-origin:390px 550px;animation:flap .65s ease-in-out infinite alternate}.right{transform-origin:530px 550px;animation:flapR .65s ease-in-out infinite alternate}.body{transform-origin:460px 530px;animation:bob 2s ease-in-out infinite}.arm{transform-origin:398px 550px}.mouth,.tooth{transform-origin:460px 451px}@keyframes flap{to{transform:rotate(12deg) scaleX(.86)}}@keyframes flapR{to{transform:rotate(-12deg) scaleX(.86)}}@keyframes bob{50%{transform:translateY(-9px)}}@keyframes wave{0%,100%{transform:rotate(95deg)}50%{transform:rotate(135deg)}}@keyframes think{50%{transform:rotate(9deg) translateY(-5px)}}@keyframes talk{50%{transform:scaleY(.45)}}@keyframes jump{45%{transform:translateY(-28px) scale(1.02,.98)}80%{transform:scale(1.04,.96)}}@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}@keyframes sleep{50%{transform:rotate(-7deg) translateY(4px)}}@keyframes drift{0%{opacity:0;transform:translateY(8px)}40%{opacity:1}100%{opacity:0;transform:translateY(-15px)}}@keyframes pulse{50%{opacity:.25}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style><g class="body">
+<g stroke="#292222" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+<g class="wing left"><path fill="#d9f5fa" d="M390 518C350 488 322 501 308 531C291 567 318 591 355 583L404 560"/></g><g class="wing right"><path fill="#d9f5fa" d="M529 519C570 493 609 503 617 536C629 574 594 607 550 592L509 562"/></g>
+<path fill="#fff" d="M382 566Q343 598 376 626L407 638M526 567Q559 601 531 627L503 638"/>
+<g class="arm"><path fill="#fff" d="M403 535Q372 539 353 571Q341 596 367 609L392 613L400 590L382 578L405 561"/></g><path fill="#fff" d="M502 535Q532 539 546 569Q559 594 535 609L510 614L503 590L522 578L502 561"/>
+<path fill="#fff" d="M407 529Q451 518 499 530Q514 567 509 612Q515 669 493 701Q483 711 477 688L470 670Q455 665 438 671L432 695Q425 714 411 697Q390 675 398 615Q390 571 407 529Z"/>
+<path fill="#fff" d="M351 412Q325 381 344 354Q361 329 390 343L411 355Q451 330 500 348Q519 324 544 330Q579 328 591 362Q601 394 577 421Q591 452 579 484Q559 533 491 539L421 538Q364 530 346 489Q330 453 351 412Z"/>
+</g>
+<g fill="#292222">
+<path d="M350 372Q364 350 387 365L378 390Q367 403 350 386Z"/>
+<path d="M530 362Q545 342 560 361Q575 375 555 395L532 374Q525 369 530 362Z"/>
+<path d="M427 346Q449 337 478 341Q491 349 484 356Q497 365 480 372Q487 382 470 386Q469 397 458 394Q447 391 448 384Q432 382 438 372Q424 366 434 359Q420 355 427 346Z"/>
+<path d="M345 420Q363 405 369 417Q372 427 340 444ZM340 451Q359 429 373 441Q382 450 345 476ZM351 488Q370 468 384 475Q397 484 367 514Z"/>
+<path d="M580 422Q559 409 553 422Q549 434 585 449ZM585 455Q562 435 549 445Q536 457 579 481ZM573 492Q550 473 538 479Q526 490 557 515Z"/>
+<path d="M370 549Q384 539 391 546L385 556Q377 561 370 549ZM354 568Q366 554 374 563L371 574Q362 580 354 568ZM519 545Q534 548 537 559Q526 565 520 556ZM535 565Q547 569 548 580Q537 584 532 574Z"/>
+</g>
+<g fill="#f4c7d0"><ellipse cx="425" cy="442" rx="20" ry="17"/><ellipse cx="502" cy="442" rx="20" ry="17"/></g>
+<g fill="none" stroke="#292222" stroke-width="5.5" stroke-linecap="round"><path d="M427 409L446 414M476 414L496 409"/><path d="M425 425Q437 436 446 425M474 425Q485 436 496 425"/></g>
+<path class="mouth" fill="#292222" d="M451 436Q460 429 469 436Q473 442 461 446Q448 443 451 436Z M430 451Q440 442 459 448Q480 442 493 451Q503 465 486 473Q460 483 438 472Q422 464 430 451Z"/>
+<path class="tooth" fill="#fff" d="M435 450L445 449L440 459Z"/>
+<g fill="#3299ad"><path d="M449 530Q426 515 422 528Q416 541 430 549Q438 552 450 543ZM455 530Q478 515 480 529Q484 544 470 551Q461 552 453 543Z"/><ellipse cx="452" cy="537" rx="10" ry="9" fill="#247f92"/></g>
+</g></svg>
